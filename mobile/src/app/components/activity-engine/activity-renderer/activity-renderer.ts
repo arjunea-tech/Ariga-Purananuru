@@ -92,6 +92,7 @@ export interface NormalizedActivity {
   lastWord?: string;
   isTrue?: boolean;
   statement?: string;
+  questions?: any[];
 }
 
 @Component({
@@ -410,6 +411,9 @@ export class ActivityRenderer implements OnChanges {
       normalized.question = this.convertEditorJsToHtml(raw.question || raw.question_text || '');
       normalized.statement = raw.statement || additional.statement || '';
       normalized.isTrue = raw.isTrue !== undefined ? raw.isTrue : (additional.isTrue !== undefined ? additional.isTrue : true);
+    } else if (type === 'yappu_eetru_seer' || type === 'yappu_thalai' || type === 'yappu_kural_puzzle') {
+      normalized.question = this.convertEditorJsToHtml(raw.question || raw.question_text || '');
+      normalized.questions = raw.questions || additional.questions || [];
     }
 
     this.normalizedActivity.set(normalized);

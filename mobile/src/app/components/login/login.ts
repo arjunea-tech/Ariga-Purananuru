@@ -103,14 +103,14 @@ export class LoginComponent implements OnInit {
       next: (response) => {
         const role = response.user.role;
 
-        // Perform strict role validation based on the login pathway
+        // Strict role validation based on the login pathway
         if (this.loginType === 'student' && role !== 'student') {
           this.authService.clearSession();
           this.loading = false;
           this.errorMessage = 'Student credentials required for this path.';
           return;
         }
-        if (this.loginType === 'admin' && role !== 'admin' && role !== 'staff') {
+        if (this.loginType === 'admin' && role !== 'admin' && role !== 'staff' && role !== 'super_admin') {
           this.authService.clearSession();
           this.loading = false;
           this.errorMessage = 'Admin or Staff credentials required for this path.';

@@ -37,7 +37,7 @@ export class SignupComponent implements OnInit {
     }
     this.signupForm = this.fb.group({
       name: ['', [Validators.required, Validators.minLength(3)]],
-      login: ['', [Validators.required, Validators.email]],
+      login: ['', [Validators.required, Validators.minLength(3)]],
       password: ['', [Validators.required, Validators.minLength(6)]],
       password_confirmation: ['', [Validators.required]]
     }, { validators: this.passwordMatchValidator });

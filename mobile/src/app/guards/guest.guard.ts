@@ -9,14 +9,14 @@ export const guestGuard: CanActivateFn = (route, state) => {
 
   const path = state.url.split('?')[0];
 
-  // Block student login/signup on web platform and redirect to landing page
+  // 🚫 Website (Web Browser) restriction: Block student /login and /signup on web, redirect to /download-app
   if (!Capacitor.isNativePlatform() && (path === '/login' || path === '/signup')) {
     authService.clearSession();
-    return router.createUrlTree(['/']);
+    return router.createUrlTree(['/download-app']);
   }
 
-  // If explicitly navigating to a login page, clear active session to allow switching roles
-  if (path === '/login' || path === '/admin/login' || path === '/superadmin/login') {
+  // If explicitly navigating to a login page or signup, clear active session
+  if (path === '/login' || path === '/admin/login' || path === '/superadmin/login' || path === '/signup') {
     authService.clearSession();
     return true;
   }
@@ -25,6 +25,8 @@ export const guestGuard: CanActivateFn = (route, state) => {
     const role = authService.getUserRole();
     if (role === 'student') {
       return router.createUrlTree(['/learn']);
+    } else if (role === 'super_admin') {
+      return router.createUrlTree(['/tenants']);
     } else {
       return router.createUrlTree(['/admin-dashboard']);
     }
