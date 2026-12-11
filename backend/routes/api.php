@@ -53,7 +53,6 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     
     // Common Routes
-    Route::get('dashboard/tenant-stats', [DashboardController::class, 'getTenantStats']);
     Route::get('announcements', [AnnouncementController::class, 'index']);
 
     // Admin/Staff Routes for Announcements
@@ -214,19 +213,7 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
         Route::post('support/tickets/{id}/reply', [SupportTicketController::class, 'reply']);
     });
 
-    // User Management (Tenant Admin / Super Admin)
-    Route::get('users', [AuthController::class, 'getUsers']);
-    Route::post('users', [AuthController::class, 'createUser']);
-    Route::put('users/{id}', [AuthController::class, 'updateUser']);
-    Route::delete('users/{id}', [AuthController::class, 'deleteUser']);
-    Route::post('users/{id}/assign-courses', [AuthController::class, 'assignCourses']);
-
-    // Announcements
-    Route::get('announcements', [\App\Http\Controllers\AnnouncementController::class, 'index']);
-    Route::post('announcements', [\App\Http\Controllers\AnnouncementController::class, 'store']);
-    Route::put('announcements/{announcement}', [\App\Http\Controllers\AnnouncementController::class, 'update']);
-    Route::delete('announcements/{announcement}', [\App\Http\Controllers\AnnouncementController::class, 'destroy']);
-
-    // Tenant & Admin Stats
-    Route::get('dashboard/tenant-stats', [DashboardController::class, 'getTenantStats']);
+    // Staff-only user, announcement and stats routes live in the role groups above.
+    // Laravel keeps the last route for a method + URI, so repeating one here
+    // would silently drop its role check.
 });

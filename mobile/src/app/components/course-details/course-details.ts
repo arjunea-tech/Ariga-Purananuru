@@ -147,7 +147,15 @@ export class CourseDetails implements OnInit {
       error: (err) => {
         console.error(err);
         this.buying.set(false);
-        this.router.navigate(['/signup'], { queryParams: { buy_course: this.course().id } });
+        if (err.status === 401) {
+          this.router.navigate(['/signup'], { queryParams: { buy_course: this.course().id } });
+          return;
+        }
+        this.notificationService.alert({
+          title: 'பிழை! (Error)',
+          message: 'கட்டணம் செலுத்த முடியவில்லை. மீண்டும் முயலவும். (Failed to process payment. Please try again.)',
+          type: 'error'
+        });
       }
     });
   }

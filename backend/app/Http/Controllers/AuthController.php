@@ -225,7 +225,10 @@ class AuthController extends Controller
         }
 
         $activeTenant = null;
-        if (app()->bound('active_tenant')) {
+        if ($request->user()->role !== 'super_admin') {
+            // The tenant header comes from the client, so only a super admin may choose the school.
+            $activeTenant = Tenant::find($request->user()->tenant_id);
+        } elseif (app()->bound('active_tenant')) {
             $activeTenant = app('active_tenant');
         } elseif ($request->has('tenant_code')) {
             $activeTenant = Tenant::where('tenant_code', $request->input('tenant_code'))->first();
@@ -341,10 +344,36 @@ class AuthController extends Controller
     }
 
     /**
+     * Whether $actor may edit or delete $target: super admins anyone, admins the
+     * staff and students of their school, staff the students of their school.
+     */
+    private function canManage(User $actor, User $target): bool
+    {
+        if ($actor->role === 'super_admin') {
+            return true;
+        }
+
+        $manageableRoles = match ($actor->role) {
+            'admin' => ['staff', 'student'],
+            'staff' => ['student'],
+            default => [],
+        };
+
+        return $actor->tenant_id !== null
+            && (int) $actor->tenant_id === (int) $target->tenant_id
+            && in_array($target->role, $manageableRoles, true);
+    }
+
+    /**
      * Update an existing user.
      */
     public function updateUser(Request $request, User $user)
     {
+        $actor = $request->user();
+        if ($actor->id !== $user->id && !$this->canManage($actor, $user)) {
+            return response()->json(['message' => 'You are not allowed to edit this user.'], 403);
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'username' => 'required|string|max:255|unique:users,username,' . $user->id,
@@ -426,6 +455,10 @@ class AuthController extends Controller
 
         if ($request->user() && $request->user()->id == $user->id) {
             return response()->json(['message' => 'You cannot delete your own active account.'], 400);
+        }
+
+        if (!$this->canManage($request->user(), $user)) {
+            return response()->json(['message' => 'You are not allowed to delete this user.'], 403);
         }
 
         try {

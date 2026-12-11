@@ -10,14 +10,9 @@ use Illuminate\Support\Facades\DB;
 
 class PaymentController extends Controller
 {
-    private $api;
-
-    public function __construct()
+    private function unavailable()
     {
-        $keyId = env('RAZORPAY_KEY', 'rzp_test_placeholder');
-        $keySecret = env('RAZORPAY_SECRET', 'rzp_secret_placeholder');
-        
-        $this->api = new Api($keyId, $keySecret);
+        return response()->json(['success' => false, 'message' => 'Course purchases are not available right now.'], 503);
     }
 
     /**
@@ -25,6 +20,11 @@ class PaymentController extends Controller
      */
     public function createOrder(Request $request)
     {
+        // The only order flow so far is the mock one, which unlocks courses without payment.
+        if (!config('services.mock_payments') || app()->environment('production')) {
+            return $this->unavailable();
+        }
+
         $request->validate([
             'course_id' => 'required|exists:courses,id'
         ]);
@@ -64,6 +64,12 @@ class PaymentController extends Controller
      */
     public function verifyPayment(Request $request)
     {
+        $keyId = config('services.razorpay.key');
+        $keySecret = config('services.razorpay.secret');
+        if (!$keyId || !$keySecret) {
+            return $this->unavailable();
+        }
+
         $request->validate([
             'razorpay_order_id' => 'required|string',
             'razorpay_payment_id' => 'required|string',
@@ -77,11 +83,13 @@ class PaymentController extends Controller
                 'razorpay_signature' => $request->razorpay_signature
             ];
 
-            $this->api->utility->verifyPaymentSignature($attributes);
+            (new Api($keyId, $keySecret))->utility->verifyPaymentSignature($attributes);
 
             // If verification successful, update the purchase status
             DB::table('user_purchases')
                 ->where('transaction_id', $request->razorpay_order_id)
+                ->where('user_id', $request->user()->id)
+                ->where('status', 'pending')
                 ->update([
                     'status' => 'successful',
                     'updated_at' => now()
@@ -94,6 +102,8 @@ class PaymentController extends Controller
             
             DB::table('user_purchases')
                 ->where('transaction_id', $request->razorpay_order_id)
+                ->where('user_id', $request->user()->id)
+                ->where('status', 'pending')
                 ->update([
                     'status' => 'failed',
                     'updated_at' => now()

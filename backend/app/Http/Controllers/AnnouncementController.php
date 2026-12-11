@@ -69,8 +69,21 @@ class AnnouncementController extends Controller
         return response()->json($announcement, 201);
     }
 
+    /** Super admins manage every announcement; others only their own school's. */
+    private function canManage(Request $request, Announcement $announcement): bool
+    {
+        $user = $request->user();
+
+        return $user->role === 'super_admin'
+            || ($user->tenant_id !== null && (int) $user->tenant_id === (int) $announcement->tenant_id);
+    }
+
     public function update(Request $request, Announcement $announcement)
     {
+        if (!$this->canManage($request, $announcement)) {
+            return response()->json(['message' => 'You are not allowed to edit this announcement.'], 403);
+        }
+
         $validated = $request->validate([
             'title' => 'required|string|max:255',
             'message' => 'required|string',
@@ -97,8 +110,12 @@ class AnnouncementController extends Controller
         return response()->json($announcement);
     }
 
-    public function destroy(Announcement $announcement)
+    public function destroy(Request $request, Announcement $announcement)
     {
+        if (!$this->canManage($request, $announcement)) {
+            return response()->json(['message' => 'You are not allowed to delete this announcement.'], 403);
+        }
+
         $announcement->delete();
         return response()->json(['message' => 'Announcement deleted']);
     }
