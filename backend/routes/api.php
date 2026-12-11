@@ -13,7 +13,6 @@ use App\Http\Controllers\LearningProgressController;
 use App\Http\Controllers\LearningModeController;
 use App\Http\Controllers\ContentController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\AITutorController;
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\PracticeWordController;
@@ -40,15 +39,6 @@ Route::get('store/courses', [CourseController::class, 'getStorefront']);
 Route::get('courses/{course}/player-structure', [CourseController::class, 'getPlayerStructure']);
 Route::get('attachments/{id}/download', [ContentController::class, 'downloadAttachment']);
 Route::get('learning-modes', [LearningModeController::class, 'index']);
-
-Route::get('/test-db', function() {
-    return [
-        'connection' => config('database.default'),
-        'database' => config('database.connections.' . config('database.default')),
-        'courses_count' => \App\Models\Course::count(),
-        'courses' => \App\Models\Course::all(),
-    ];
-});
 
 
 /*
@@ -84,6 +74,16 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
         Route::post('packages', [PackageController::class, 'store']);
         Route::put('packages/{package}', [PackageController::class, 'update']);
         Route::delete('packages/{package}', [PackageController::class, 'destroy']);
+
+        // Word banks shared by every tenant's games
+        Route::get('admin/practice-words', [PracticeWordController::class, 'manage']);
+        Route::post('admin/practice-words', [PracticeWordController::class, 'store']);
+        Route::put('admin/practice-words/{practiceWord}', [PracticeWordController::class, 'update']);
+        Route::delete('admin/practice-words/{practiceWord}', [PracticeWordController::class, 'destroy']);
+        Route::get('admin/yappu-seer-words', [YappuSeerWordController::class, 'manage']);
+        Route::post('admin/yappu-seer-words', [YappuSeerWordController::class, 'store']);
+        Route::put('admin/yappu-seer-words/{yappuSeerWord}', [YappuSeerWordController::class, 'update']);
+        Route::delete('admin/yappu-seer-words/{yappuSeerWord}', [YappuSeerWordController::class, 'destroy']);
     });
 
     /*
@@ -199,15 +199,8 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
     Route::get('users/{userId}/levels/{levelId}/chapters/progress', [LearningProgressController::class, 'getChapterProgress']);
     Route::post('chapters/{chapterId}/complete', [LearningProgressController::class, 'completeChapter']);
     
-    // AI Tutor
-    Route::post('ai-tutor/chat', [AITutorController::class, 'chat']);
-    Route::post('ai-tutor/generate-quiz', [AITutorController::class, 'generateQuiz']);
-
     // Profile Settings & dynamic updates
     Route::put('/profile', [AuthController::class, 'updateProfile']);
-
-    // Dynamic topic-specific learning activities
-    Route::post('contents/{contentId}/activities', [AITutorController::class, 'generateActivities']);
 
     // Record student activity for XP & streak tracking
     Route::post('student/record-activity', [DashboardController::class, 'recordActivity']);

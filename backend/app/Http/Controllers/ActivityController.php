@@ -5,12 +5,13 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 
 use App\Models\Activity;
+use Illuminate\Validation\Rule;
 
 class ActivityController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Activity::query();
+        $query = Activity::with('chapter:id,name');
         
         // Scope to tenant or global activities if applicable
         if ($request->user() && $request->user()->tenant_id) {
@@ -29,6 +30,10 @@ class ActivityController extends Controller
             $query->where('type', $request->type);
         }
 
+        if ($request->has('chapter_id')) {
+            $query->where('chapter_id', $request->chapter_id);
+        }
+
         return response()->json($query->latest()->get());
     }
 
@@ -36,7 +41,8 @@ class ActivityController extends Controller
     {
         $validated = $request->validate([
             'title' => 'required|string|max:255',
-            'type' => 'required|string|in:custom,mcq,fill_blanks,match,crossword,word_arrange,speaking,role_play,sequencing,parts_of_speech,mind_map,writing,odd_one_out,word_hunt,letter_basket',
+            'type' => ['required', 'string', Rule::in(Activity::TYPES)],
+            'chapter_id' => 'nullable|integer|exists:chapters,id',
             'data_json' => 'nullable|array',
         ]);
 
@@ -72,6 +78,7 @@ class ActivityController extends Controller
         $validated = $request->validate([
             'title' => 'sometimes|required|string|max:255',
             'type' => 'sometimes|required|string',
+            'chapter_id' => 'nullable|integer|exists:chapters,id',
             'data_json' => 'nullable|array',
         ]);
 

@@ -6,6 +6,7 @@ use App\Models\PracticeWord;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class PracticeWordController extends Controller
 {
@@ -30,17 +31,39 @@ class PracticeWordController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-            'word' => 'required|string|unique:practice_words,word',
+        $validated = $request->validate([
+            'word' => 'required|string|max:255|unique:practice_words,word',
         ]);
 
-        $practiceWord = PracticeWord::create([
-            'word' => trim($request->word),
-        ]);
-
-        // Clear the cache since a new word was added
+        $practiceWord = PracticeWord::create($validated);
         Cache::forget('practice_words_list');
 
         return response()->json($practiceWord, 201);
+    }
+
+    /** Super admin list: rows with ids, uncached. */
+    public function manage()
+    {
+        return response()->json(PracticeWord::orderByDesc('id')->get(['id', 'word']));
+    }
+
+    public function update(Request $request, PracticeWord $practiceWord)
+    {
+        $validated = $request->validate([
+            'word' => ['required', 'string', 'max:255', Rule::unique('practice_words', 'word')->ignore($practiceWord->id)],
+        ]);
+
+        $practiceWord->update($validated);
+        Cache::forget('practice_words_list');
+
+        return response()->json($practiceWord);
+    }
+
+    public function destroy(PracticeWord $practiceWord)
+    {
+        $practiceWord->delete();
+        Cache::forget('practice_words_list');
+
+        return response()->json(null, 204);
     }
 }

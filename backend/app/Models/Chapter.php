@@ -35,6 +35,11 @@ class Chapter extends Model
         return $this->hasMany(Assessment::class);
     }
 
+    public function activities(): HasMany
+    {
+        return $this->hasMany(Activity::class);
+    }
+
     public function contents(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
     {
         return $this->belongsToMany(Content::class, 'content_chapters');

@@ -19,8 +19,8 @@ import { AdminDashboardComponent } from './components/admin-dashboard/admin-dash
 import { Announcements } from './components/announcements/announcements';
 import { roleGuard } from './guards/role.guard';
 import { guestGuard } from './guards/guest.guard';
-import { AdminUploadComponent } from './components/admin-upload/admin-upload.component';
 import { ActivityBuilder } from './components/activity-builder/activity-builder';
+import { WordBank } from './components/word-bank/word-bank';
 import { PracticeEngineComponent } from './components/practice-engine/practice-engine.component';
 
 export const routes: Routes = [
@@ -48,10 +48,11 @@ export const routes: Routes = [
     component: Tenant, 
     canActivate: [roleGuard(['super_admin'])] 
   },
-  { 
-    path: 'admin-upload', 
-    component: AdminUploadComponent, 
-    canActivate: [roleGuard(['super_admin'])] 
+
+  {
+    path: 'word-bank',
+    component: WordBank,
+    canActivate: [roleGuard(['super_admin'])]
   },
 
   /*

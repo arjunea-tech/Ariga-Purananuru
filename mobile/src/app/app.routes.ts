@@ -20,7 +20,6 @@ import { Announcements } from './components/announcements/announcements';
 import { roleGuard } from './guards/role.guard';
 import { guestGuard } from './guards/guest.guard';
 import { platformGuard } from './guards/platform.guard';
-import { AdminUploadComponent } from './components/admin-upload/admin-upload.component';
 import { ActivityBuilder } from './components/activity-builder/activity-builder';
 import { PracticeEngineComponent } from './components/practice-engine/practice-engine.component';
 import { StudentTabsComponent } from './components/student-tabs/student-tabs';
@@ -85,11 +84,6 @@ export const routes: Routes = [
   {
     path: 'tenants',
     component: Tenant,
-    canActivate: [roleGuard(['super_admin'])]
-  },
-  {
-    path: 'admin-upload',
-    component: AdminUploadComponent,
     canActivate: [roleGuard(['super_admin'])]
   },
 

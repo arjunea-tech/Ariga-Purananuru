@@ -29,9 +29,12 @@ import { renderYappuSeerForm } from './activity-block/forms/yappu-seer';
 import { renderYappuAsaiSliceForm } from './activity-block/forms/yappu-asai-slice';
 import { renderYappuAsaiDetectiveForm } from './activity-block/forms/yappu-asai-detective';
 import { renderYappuSeerBasketForm } from './activity-block/forms/yappu-seer-basket';
+import { renderAlahiduForm } from './activity-block/forms/alahidu';
 
 export class ActivityBlock {
   private data: any;
+  private rawData: any;
+  private edited = false;
   private api: any;
   private readOnly: boolean = false;
   private container: HTMLDivElement | null = null;
@@ -44,6 +47,7 @@ export class ActivityBlock {
   }
 
   constructor({ data, api, readOnly }: any) {
+    this.rawData = data || {};
     let type = data?.type || 'mcq';
     if (type === 'cloud_match') {
       type = 'match';
@@ -110,7 +114,7 @@ export class ActivityBlock {
         { text: 'க்', category: 'மெய் / ஒற்று' },
         { text: 'த்', category: 'மெய் / ஒற்று' }
       ] : []),
-      level: data?.level || 1,
+      level: data?.level ?? (type.startsWith('yappu_seer') ? 2 : 1),
       target: data?.target || 'ner',
       timer: data?.timer || 30,
       targetWord: data?.targetWord || (type === 'word_hunt' ? 'கல்வி' : ''),
@@ -120,7 +124,11 @@ export class ActivityBlock {
       // Yappu Asai activities
       challenges: data?.challenges || [],
       nerWords: data?.nerWords || [],
-      niraiWords: data?.niraiWords || []
+      niraiWords: data?.niraiWords || [],
+
+      // Alahidu true/false
+      statement: data?.statement || '',
+      isTrue: data?.isTrue ?? true
     };
     this.api = api;
     this.readOnly = readOnly;
@@ -258,6 +266,9 @@ export class ActivityBlock {
         icon = 'bi-search';
         details = `Words: ${this.data.words?.length || 0} சொற்கள் | Challenges: ${this.data.challenges?.length || 0}`;
         break;
+      default:
+        typeLabel = type;
+        details = this.data.statement || this.data.question || '';
     }
     return { typeLabel, icon, details };
   }
@@ -333,6 +344,10 @@ export class ActivityBlock {
             <option value="yappu_thalai" ${tempData.type === 'yappu_thalai' ? 'selected' : ''}>Yappu Thalai: தளை விளையாட்டு</option>
             <option value="yappu_asai_slice" ${tempData.type === 'yappu_asai_slice' ? 'selected' : ''}>அசை வெட்டு (Asai Slicer Game)</option>
             <option value="yappu_asai_detective" ${tempData.type === 'yappu_asai_detective' ? 'selected' : ''}>அசை பிழை திருத்துதல் (Asai Error Detective)</option>
+            <option value="alahidu_true_false">அலகிடுதல்: சரியா தவறா</option>
+            <option value="alahidu_fill_table">அலகிடுதல்: அட்டவணையை நிரப்புக</option>
+            <option value="alahidu_spot_error">அலகிடுதல்: பிழையைக் கண்டுபிடி</option>
+            <option value="alahidu_fix_thalai">அலகிடுதல்: தளை தட்டாமல் சீரமைக்க</option>
           </select>
           <div class="modal-form-container"></div>
         </div>
@@ -350,6 +365,12 @@ export class ActivityBlock {
     const saveBtn = modalOverlay.querySelector('.activity-modal-save') as HTMLButtonElement;
     const typeSelect = modalOverlay.querySelector('.modal-activity-select') as HTMLSelectElement;
     const formContainer = modalOverlay.querySelector('.modal-form-container') as HTMLDivElement;
+
+    // Without this the dropdown would show "MCQ" for a type it doesn't list.
+    if (!Array.from(typeSelect.options).some(o => o.value === tempData.type)) {
+      typeSelect.add(new Option(tempData.type, tempData.type));
+    }
+    typeSelect.value = tempData.type;
 
     const renderForm = () => {
       formContainer.innerHTML = '';
@@ -396,6 +417,15 @@ export class ActivityBlock {
         renderYappuAsaiSliceForm(formContainer, tempData, this.renderExplanationInput);
       } else if (type === 'yappu_asai_detective') {
         renderYappuAsaiDetectiveForm(formContainer, tempData, this.renderExplanationInput);
+      } else if (type.startsWith('alahidu_')) {
+        renderAlahiduForm(formContainer, tempData, this.renderExplanationInput);
+      } else {
+        const note = document.createElement('p');
+        note.className = 'activity-helper-text';
+        note.textContent = type === 'activity_reference'
+          ? 'This game is stored in the Activity Builder. Edit it there.'
+          : 'This game type has no edit form yet. Its data is kept unchanged.';
+        formContainer.appendChild(note);
       }
     };
 
@@ -535,6 +565,7 @@ export class ActivityBlock {
       }
 
       this.data = tempData;
+      this.edited = true;
       this.updatePreview();
       closeModal();
     });
@@ -553,7 +584,19 @@ export class ActivityBlock {
     explanationTextarea.addEventListener('input', (e: any) => { data.explanation = e.target.value; });
   }
 
-  save(blockContent: HTMLElement): any {
+  save(_blockContent?: HTMLElement): any {
+    // Editor.js saves every block in a lesson, not just the one being edited, so
+    // an unopened block must come back exactly as it was stored.
+    if (!this.edited && Object.keys(this.rawData).some(k => k !== 'type')) {
+      return this.rawData;
+    }
+
+    // Keep stored fields the forms don't know about (title, seers, kurals, ...).
+    const base = this.rawData.type === this.data.type ? this.rawData : {};
+    return { ...base, ...this.buildSavedData() };
+  }
+
+  private buildSavedData(): any {
     const type = this.data.type;
     const savedData: any = {
       type,
@@ -572,6 +615,7 @@ export class ActivityBlock {
       savedData.imageUrl = this.data.imageUrl || '';
       savedData.audioUrl = this.data.audioUrl || '';
       savedData.additional_data = {
+        ...(this.rawData.additional_data || {}),
         imageUrl: this.data.imageUrl || ''
       };
     } else if (type === 'word_arrange') {
@@ -597,224 +641,127 @@ export class ActivityBlock {
       let finalWords = this.data.words || [];
       let finalSize = this.data.gridSize;
 
-      if (type === 'mcq') {
-        savedData.question = this.data.question || '';
-        savedData.audioUrl = this.data.audioUrl || '';
-        savedData.options = (this.data.options || []).map((opt: any) => ({
-          text: opt.text || '',
-          isCorrect: !!opt.isCorrect
-        }));
-      } else if (type === 'fill_blanks') {
-        savedData.text = this.data.text || '';
-        savedData.imageUrl = this.data.imageUrl || '';
-        savedData.audioUrl = this.data.audioUrl || '';
-        savedData.additional_data = {
-          imageUrl: this.data.imageUrl || ''
-        };
-      } else if (type === 'word_arrange') {
-        savedData.question = this.data.question || '';
-        savedData.text = this.data.text || '';
-      } else if (type === 'flashcard') {
-        savedData.front = this.data.front || '';
-        savedData.back = this.data.back || '';
-        savedData.audioUrl = this.data.audioUrl || '';
-        // Exclude explanation for flashcard
-        delete savedData.explanation;
-      } else if (type === 'match') {
-        savedData.theme = this.data.theme || 'standard';
-        savedData.allowDragDrop = !!this.data.allowDragDrop;
-        savedData.allowClickMatch = !!this.data.allowClickMatch;
-        savedData.enableAudio = !!this.data.enableAudio;
-        savedData.pairs = (this.data.pairs || []).map((p: any) => ({
-          left: p.left || '',
-          right: p.right || '',
-          rightImage: p.rightImage || ''
-        }));
-      } else if (type === 'crossword') {
-        let finalWords = this.data.words || [];
-        let finalSize = this.data.gridSize;
+      // Check if they forgot to generate
+      const needsGeneration = finalWords.some((w: any) => !w.row || !w.direction);
+      if (needsGeneration) {
+        try {
+          const result = CrosswordGenerator.generate(finalWords);
+          finalWords = result.words;
+          finalSize = result.gridSize;
+        } catch (e) { }
+      }
 
-        // Check if they forgot to generate
-        const needsGeneration = finalWords.some((w: any) => !w.row || !w.direction);
-        if (needsGeneration) {
-          try {
-            const result = CrosswordGenerator.generate(finalWords);
-            finalWords = result.words;
-            finalSize = result.gridSize;
-          } catch (e) { }
-        }
+      // Filter out any unplaced words
+      const successfullyPlaced = finalWords.filter((w: any) => w.row && w.col && w.direction);
 
-        // Filter out any unplaced words
-        const successfullyPlaced = finalWords.filter((w: any) => w.row && w.col && w.direction);
-
-        savedData.gridSize = finalSize || 10;
-        savedData.words = successfullyPlaced.map((w: any) => ({
-          word: w.word || '',
-          clue: w.clue || '',
-          row: w.row,
-          col: w.col,
-          direction: w.direction
-        }));
-      } else if (type === 'speaking') {
-        savedData.question = this.data.question || '';
-        savedData.text = this.data.text || this.data.targetText || '';
-        savedData.media_url = this.data.imageUrl || '';
-      } else if (type === 'role_play') {
-        savedData.question = this.data.question || '';
-        savedData.dialogue = (this.data.dialogue || []).map((line: any) => ({
-          role: line.role || 'system',
-          name: line.name || '',
-          text: line.text || ''
-        }));
-      } else if (type === 'sequencing') {
-        savedData.question = this.data.question || '';
-        savedData.events = (this.data.events || []).filter((e: string) => e.trim().length > 0);
-      } else if (type === 'parts_of_speech') {
-        savedData.question = this.data.question || '';
-        savedData.text = this.data.text || '';
-        savedData.parts = (this.data.parts || []).map((p: any) => ({
-          word: p.word || '',
-          tag: p.tag || 'Noun'
-        }));
-      } else if (type === 'mind_map') {
-        savedData.question = this.data.question || '';
-        savedData.nodes = (this.data.nodes || []).map((n: any) => ({
-          id: n.id || '',
-          parentId: n.parentId || '',
-          label: n.label || '',
-          isPlaceholder: !!n.isPlaceholder,
-          correctValue: n.correctValue || ''
-        }));
-      } else if (type === 'writing') {
-        savedData.question = this.data.question || '';
-        savedData.text = this.data.text || '';
-        savedData.starterText = this.data.starterText || '';
-        savedData.minWords = parseInt(this.data.minWords) || 1;
-        savedData.maxWords = parseInt(this.data.maxWords) || 1000;
-        savedData.modelAnswer = this.data.modelAnswer || '';
-      } else if (type === 'odd_one_out') {
-        savedData.question = this.data.question || '';
-        savedData.audioUrl = this.data.audioUrl || '';
-        savedData.options = (this.data.options || []).map((opt: any) => ({
-          text: opt.text || '',
-          isCorrect: !!opt.isCorrect
-        }));
-      } else if (type === 'word_hunt') {
-        savedData.question = this.data.question || '';
-        savedData.targetWord = this.data.targetWord || '';
-        savedData.gridSize = parseInt(this.data.gridSize) || 2;
-        savedData.boxes = (this.data.boxes || []).map((b: any) => ({
-          text: b.text || '',
-          isCorrect: !!b.isCorrect
-        }));
-      } else if (type === 'letter_basket') {
-        savedData.question = this.data.question || '';
-        savedData.letterCount = parseInt(this.data.letterCount) || 10;
-        savedData.items = (this.data.items || []).map((item: any) => ({
-          text: item.text || '',
-          category: item.category || 'குறில்'
-        }));
-      } else if (type === 'word_builder') {
-        savedData.question = this.data.question || '';
-        savedData.text = this.data.text || '';
-      } else if (type === 'yappu_flashcard') {
-        savedData.question = this.data.question || '';
-        savedData.syllableCount = parseInt(this.data.syllableCount) || 1;
-        savedData.text = this.data.text || '';
-      } else if (type === 'yappu_seer') {
-        savedData.question = this.data.question || '';
-        savedData.level = parseInt(this.data.level) || 2;
-      } else if (type === 'speaking') {
-        savedData.question = this.data.question || '';
-        savedData.text = this.data.text || this.data.targetText || '';
-        savedData.media_url = this.data.imageUrl || '';
-      } else if (type === 'role_play') {
-        savedData.question = this.data.question || '';
-        savedData.dialogue = (this.data.dialogue || []).map((line: any) => ({
-          role: line.role || 'system',
-          name: line.name || '',
-          text: line.text || ''
-        }));
-      } else if (type === 'sequencing') {
-        savedData.question = this.data.question || '';
-        savedData.events = (this.data.events || []).filter((e: string) => e.trim().length > 0);
-      } else if (type === 'parts_of_speech') {
-        savedData.question = this.data.question || '';
-        savedData.text = this.data.text || '';
-        savedData.parts = (this.data.parts || []).map((p: any) => ({
-          word: p.word || '',
-          tag: p.tag || 'Noun'
-        }));
-      } else if (type === 'mind_map') {
-        savedData.question = this.data.question || '';
-        savedData.nodes = (this.data.nodes || []).map((n: any) => ({
-          id: n.id || '',
-          parentId: n.parentId || '',
-          label: n.label || '',
-          isPlaceholder: !!n.isPlaceholder,
-          correctValue: n.correctValue || ''
-        }));
-      } else if (type === 'writing') {
-        savedData.question = this.data.question || '';
-        savedData.text = this.data.text || '';
-        savedData.starterText = this.data.starterText || '';
-        savedData.minWords = parseInt(this.data.minWords) || 1;
-        savedData.maxWords = parseInt(this.data.maxWords) || 1000;
-        savedData.modelAnswer = this.data.modelAnswer || '';
-      } else if (type === 'odd_one_out') {
-        savedData.question = this.data.question || '';
-        savedData.audioUrl = this.data.audioUrl || '';
-        savedData.options = (this.data.options || []).map((opt: any) => ({
-          text: opt.text || '',
-          isCorrect: !!opt.isCorrect
-        }));
-      } else if (type === 'word_hunt') {
-        savedData.question = this.data.question || '';
-        savedData.targetWord = this.data.targetWord || '';
-        savedData.gridSize = parseInt(this.data.gridSize) || 2;
-        savedData.boxes = (this.data.boxes || []).map((b: any) => ({
-          text: b.text || '',
-          isCorrect: !!b.isCorrect
-        }));
-      } else if (type === 'letter_basket') {
-        savedData.question = this.data.question || '';
-        savedData.letterCount = parseInt(this.data.letterCount) || 10;
-        savedData.items = (this.data.items || []).map((item: any) => ({
-          text: item.text || '',
-          category: item.category || 'குறில்'
-        }));
-      } else if (type === 'balloon_pop') {
-        savedData.question = this.data.question || '';
-        savedData.level = parseInt(this.data.level) || 1;
-        savedData.target = this.data.target || 'ner';
-        savedData.timer = parseInt(this.data.timer) || 30;
-        // Save custom word lists (empty array = use built-in fallback pools)
-        savedData.nerWords = Array.isArray(this.data.nerWords)
-          ? this.data.nerWords.filter((w: string) => w.trim().length > 0)
-          : [];
-        savedData.niraiWords = Array.isArray(this.data.niraiWords)
-          ? this.data.niraiWords.filter((w: string) => w.trim().length > 0)
-          : [];
-      } else if (type === 'word_builder') {
-        savedData.question = this.data.question || '';
-        savedData.text = this.data.text || '';
-      } else if (type === 'yappu_seer' || type.startsWith('yappu_seer_')) {
+      savedData.gridSize = finalSize || 10;
+      savedData.words = successfullyPlaced.map((w: any) => ({
+        word: w.word || '',
+        clue: w.clue || '',
+        row: w.row,
+        col: w.col,
+        direction: w.direction
+      }));
+    } else if (type === 'speaking') {
+      savedData.question = this.data.question || '';
+      savedData.text = this.data.text || this.data.targetText || '';
+      savedData.media_url = this.data.imageUrl || '';
+    } else if (type === 'role_play') {
+      savedData.question = this.data.question || '';
+      savedData.dialogue = (this.data.dialogue || []).map((line: any) => ({
+        role: line.role || 'system',
+        name: line.name || '',
+        text: line.text || ''
+      }));
+    } else if (type === 'sequencing') {
+      savedData.question = this.data.question || '';
+      savedData.events = (this.data.events || []).filter((e: string) => e.trim().length > 0);
+    } else if (type === 'parts_of_speech') {
+      savedData.question = this.data.question || '';
+      savedData.text = this.data.text || '';
+      savedData.parts = (this.data.parts || []).map((p: any) => ({
+        word: p.word || '',
+        tag: p.tag || 'Noun'
+      }));
+    } else if (type === 'mind_map') {
+      savedData.question = this.data.question || '';
+      savedData.nodes = (this.data.nodes || []).map((n: any) => ({
+        id: n.id || '',
+        parentId: n.parentId || '',
+        label: n.label || '',
+        isPlaceholder: !!n.isPlaceholder,
+        correctValue: n.correctValue || ''
+      }));
+    } else if (type === 'writing') {
+      savedData.question = this.data.question || '';
+      savedData.text = this.data.text || '';
+      savedData.starterText = this.data.starterText || '';
+      savedData.minWords = parseInt(this.data.minWords) || 1;
+      savedData.maxWords = parseInt(this.data.maxWords) || 1000;
+      savedData.modelAnswer = this.data.modelAnswer || '';
+    } else if (type === 'odd_one_out') {
+      savedData.question = this.data.question || '';
+      savedData.audioUrl = this.data.audioUrl || '';
+      savedData.options = (this.data.options || []).map((opt: any) => ({
+        text: opt.text || '',
+        isCorrect: !!opt.isCorrect
+      }));
+    } else if (type === 'word_hunt') {
+      savedData.question = this.data.question || '';
+      savedData.targetWord = this.data.targetWord || '';
+      savedData.gridSize = parseInt(this.data.gridSize) || 2;
+      savedData.boxes = (this.data.boxes || []).map((b: any) => ({
+        text: b.text || '',
+        isCorrect: !!b.isCorrect
+      }));
+    } else if (type === 'letter_basket') {
+      savedData.question = this.data.question || '';
+      savedData.letterCount = parseInt(this.data.letterCount) || 10;
+      savedData.items = (this.data.items || []).map((item: any) => ({
+        text: item.text || '',
+        category: item.category || 'குறில்'
+      }));
+    } else if (type === 'word_builder') {
+      savedData.question = this.data.question || '';
+      savedData.text = this.data.text || '';
+    } else if (type === 'yappu_flashcard') {
+      savedData.question = this.data.question || '';
+      savedData.syllableCount = parseInt(this.data.syllableCount) || 1;
+      savedData.text = this.data.text || '';
+    } else if (type === 'balloon_pop') {
+      savedData.question = this.data.question || '';
+      savedData.level = parseInt(this.data.level) || 1;
+      savedData.target = this.data.target || 'ner';
+      savedData.timer = parseInt(this.data.timer) || 30;
+      // Save custom word lists (empty array = use built-in fallback pools)
+      savedData.nerWords = Array.isArray(this.data.nerWords)
+        ? this.data.nerWords.filter((w: string) => w.trim().length > 0)
+        : [];
+      savedData.niraiWords = Array.isArray(this.data.niraiWords)
+        ? this.data.niraiWords.filter((w: string) => w.trim().length > 0)
+        : [];
+    } else if (type === 'yappu_seer' || type.startsWith('yappu_seer_')) {
       savedData.question = this.data.question || '';
       savedData.level = this.data.level !== undefined && !isNaN(parseInt(this.data.level)) ? parseInt(this.data.level) : 2;
     } else if (type === 'yappu_asai_slice') {
-        savedData.question = this.data.question || '';
-        savedData.words = (this.data.words || []).filter((w: string) => w.trim().length > 0);
-      } else if (type === 'yappu_asai_detective') {
-        savedData.question = this.data.question || '';
-        savedData.challenges = (this.data.challenges || []).map((c: any) => ({
-          word: c.word || '',
-          correctSplits: c.correctSplits || [],
-          wrongOptions: c.wrongOptions || [],
-          explanation: c.explanation || ''
-        }));
-      }
-
-      return savedData;
+      savedData.question = this.data.question || '';
+      savedData.words = (this.data.words || []).filter((w: string) => w.trim().length > 0);
+    } else if (type === 'yappu_asai_detective') {
+      savedData.question = this.data.question || '';
+      savedData.challenges = (this.data.challenges || []).map((c: any) => ({
+        word: c.word || '',
+        correctSplits: c.correctSplits || [],
+        wrongOptions: c.wrongOptions || [],
+        explanation: c.explanation || ''
+      }));
+    } else if (type === 'alahidu_true_false') {
+      savedData.question = this.data.question || '';
+      savedData.statement = this.data.statement || '';
+      savedData.isTrue = !!this.data.isTrue;
+    } else if (type === 'alahidu_fill_table' || type === 'alahidu_spot_error') {
+      savedData.question = this.data.question || '';
     }
+
+    return savedData;
   }
 }

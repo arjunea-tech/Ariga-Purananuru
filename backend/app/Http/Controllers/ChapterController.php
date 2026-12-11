@@ -40,7 +40,7 @@ class ChapterController extends Controller
 
     public function show(Chapter $chapter)
     {
-        return response()->json($chapter->load(['contents.attachments', 'assessments']));
+        return response()->json($chapter->load(['contents.attachments', 'assessments', 'activities']));
     }
 
     public function update(Request $request, Chapter $chapter)

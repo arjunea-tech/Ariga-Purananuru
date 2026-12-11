@@ -8,6 +8,8 @@ import { HttpParams } from '@angular/common/http';
 export interface Activity {
   id?: number;
   tenant_id?: number;
+  chapter_id?: number | null;
+  chapter?: { id: number; name: string } | null;
   title: string;
   type: string;
   data_json: any;

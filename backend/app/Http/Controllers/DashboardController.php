@@ -1003,7 +1003,9 @@ class DashboardController extends Controller
 
         DB::table('user_course_progress')->where('user_id', $userId)->delete();
         DB::table('user_assessment_attempts')->where('user_id', $userId)->delete();
-        DB::table('user_streaks')->where('user_id', $userId)->delete();
+        if (\Illuminate\Support\Facades\Schema::hasTable('user_streaks')) {
+            DB::table('user_streaks')->where('user_id', $userId)->delete();
+        }
         
         // Safely reset Gamification stats
         if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'total_xp')) {

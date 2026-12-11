@@ -2,6 +2,7 @@ import { Component, signal, computed, inject, ViewChild, ElementRef, effect } fr
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivityService, Activity } from '../../services/activity.service';
+import { ChapterService } from '../../services/chapter';
 import { NotificationService } from '../../services/notification.service';
 import { ActivityBlock } from '../../editor-plugins/activity-block';
 
@@ -28,6 +29,7 @@ interface ContainerNode {
 })
 export class ActivityBuilder {
   private activityService = inject(ActivityService);
+  private chapterService = inject(ChapterService);
   private notificationService = inject(NotificationService);
 
   @ViewChild('standardFormContainer', { static: false }) standardFormContainer!: ElementRef;
@@ -39,11 +41,45 @@ export class ActivityBuilder {
 
   // Data State
   savedActivities = signal<Activity[]>([]);
+  chapters = signal<any[]>([]);
+
+  // Filter State
+  searchQuery = signal<string>('');
+  filterChapterId = signal<number | 'all' | 'unlinked'>('all');
+  filterType = signal<string>('all');
+
+  filteredActivities = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    const chId = this.filterChapterId();
+    const type = this.filterType();
+
+    return this.savedActivities().filter((a) => {
+      if (q && !a.title.toLowerCase().includes(q) && !a.type.toLowerCase().includes(q)) {
+        return false;
+      }
+      if (chId === 'unlinked' && a.chapter_id != null) {
+        return false;
+      }
+      if (typeof chId === 'number' && a.chapter_id !== chId) {
+        return false;
+      }
+      if (type !== 'all' && a.type !== type) {
+        return false;
+      }
+      return true;
+    });
+  });
+
+  availableTypes = computed(() => {
+    const types = new Set(this.savedActivities().map((a) => a.type));
+    return Array.from(types).sort();
+  });
 
   // Current Activity State
   activityId = signal<number | null>(null);
   activityTitle = signal<string>('');
   activityType = signal<string>('mcq');
+  activityChapterId = signal<number | null>(null);
 
   // Custom Builder State
   nodes = signal<ContainerNode[]>([]);
@@ -69,6 +105,10 @@ export class ActivityBuilder {
 
   ngOnInit() {
     this.loadActivities();
+    this.chapterService.getAll().subscribe({
+      next: (chapters) => this.chapters.set(chapters),
+      error: (err) => console.error('Failed to load chapters', err)
+    });
   }
 
   loadActivities() {
@@ -82,6 +122,7 @@ export class ActivityBuilder {
     this.activityId.set(null);
     this.activityTitle.set('');
     this.activityType.set('mcq');
+    this.activityChapterId.set(null);
     this.nodes.set([]);
     this.selectedContainerId.set(null);
     this.engineData = { type: 'mcq' };
@@ -92,6 +133,7 @@ export class ActivityBuilder {
   editActivity(activity: Activity) {
     this.activityId.set(activity.id || null);
     this.activityTitle.set(activity.title);
+    this.activityChapterId.set(activity.chapter_id ?? null);
     
     const type = activity.type;
     
@@ -178,6 +220,7 @@ export class ActivityBuilder {
     const payload = {
       title: this.activityTitle(),
       type: type,
+      chapter_id: this.activityChapterId(),
       data_json: data_json
     };
 

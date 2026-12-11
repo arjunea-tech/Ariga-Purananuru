@@ -1,0 +1,81 @@
+<div class="container-fluid py-4">
+  <ul class="nav nav-pills mb-4">
+    <li class="nav-item">
+      <button class="nav-link" [class.active]="kind() === 'yappu-seer-words'" (click)="switchTo('yappu-seer-words')">சீர் சொற்கள் (Seer words)</button>
+    </li>
+    <li class="nav-item">
+      <button class="nav-link" [class.active]="kind() === 'practice-words'" (click)="switchTo('practice-words')">பயிற்சிச் சொற்கள் (Practice words)</button>
+    </li>
+  </ul>
+
+  <form class="card border-0 shadow-sm rounded-4 p-4 mb-4" #f="ngForm" (ngSubmit)="save()">
+    <div class="row g-3 align-items-end">
+      <div class="col-md">
+        <label class="form-label fw-bold small" for="wb-word">சொல் (Word)</label>
+        <input id="wb-word" class="form-control" name="word" [(ngModel)]="form.word" required maxlength="255">
+      </div>
+      @if (kind() === 'yappu-seer-words') {
+      <div class="col-md">
+        <label class="form-label fw-bold small" for="wb-hint">அசை பிரிப்பு (Split with -)</label>
+        <input id="wb-hint" class="form-control" name="hint" [(ngModel)]="form.hint" required maxlength="255" placeholder="காற்-று">
+      </div>
+      <div class="col-md">
+        <label class="form-label fw-bold small" for="wb-seer">சீர் (Seer)</label>
+        <select id="wb-seer" class="form-select" name="seer" [(ngModel)]="form.seer_name">
+          @for (s of seers; track s) { <option [value]="s">{{ s }}</option> }
+        </select>
+      </div>
+      }
+      <div class="col-md-auto d-flex gap-2">
+        <button class="btn btn-primary" type="submit" [disabled]="f.invalid || saving()">{{ editingId() === null ? 'Add' : 'Save' }}</button>
+        @if (editingId() !== null) {
+        <button class="btn btn-light" type="button" (click)="resetForm()">Cancel</button>
+        }
+      </div>
+    </div>
+  </form>
+
+  <div class="d-flex gap-2 mb-3">
+    <input class="form-control" placeholder="Search word" aria-label="Search word" [ngModel]="search()" (ngModelChange)="search.set($event)">
+    @if (kind() === 'yappu-seer-words') {
+    <select class="form-select" aria-label="Filter by seer" [ngModel]="seerFilter()" (ngModelChange)="seerFilter.set($event)">
+      <option value="">All seers</option>
+      @for (s of seers; track s) { <option [value]="s">{{ s }}</option> }
+    </select>
+    }
+  </div>
+
+  <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="bg-light text-secondary small">
+          <tr>
+            <th class="px-4 py-3">சொல் ({{ filtered().length }})</th>
+            @if (kind() === 'yappu-seer-words') {
+            <th>அசை பிரிப்பு</th>
+            <th>சீர்</th>
+            }
+            <th class="px-4 text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (w of filtered(); track w.id) {
+          <tr>
+            <td class="px-4 fw-bold">{{ w.word }}</td>
+            @if (kind() === 'yappu-seer-words') {
+            <td>{{ w.hint }}</td>
+            <td>{{ w.seer_name }}</td>
+            }
+            <td class="px-4 text-end">
+              <button class="btn btn-light btn-sm text-primary" title="Edit" (click)="edit(w)"><i class="bi bi-pencil-square"></i></button>
+              <button class="btn btn-light btn-sm text-danger ms-2" title="Delete" (click)="remove(w)"><i class="bi bi-trash3"></i></button>
+            </td>
+          </tr>
+          } @empty {
+          <tr><td colspan="4" class="text-center py-5 text-secondary">No words found</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

@@ -29,17 +29,29 @@ class AuthController extends Controller
             'dob' => 'nullable|date',
         ]);
 
+        // This route is public (no auth:sanctum middleware), so read the optional
+        // bearer token explicitly: $request->user() would use the session guard.
+        $actor = auth('sanctum')->user();
+
+        // Who may create which role. Public sign-up creates students only.
+        $creatableRoles = match ($actor?->role) {
+            'super_admin' => ['admin', 'staff', 'student'],
+            'admin'       => ['staff', 'student'],
+            default       => ['student'],
+        };
+        $role = $validated['role'] ?? 'student';
+        if (!in_array($role, $creatableRoles, true)) {
+            return response()->json(['message' => 'You are not allowed to create a user with this role.'], 403);
+        }
+
         $tenant = null;
-        if (!empty($validated['tenant_code'])) {
+        if ($actor && $actor->role !== 'super_admin' && $actor->tenant_id) {
+            // Staff and admins create users in their own tenant only.
+            $tenant = Tenant::find($actor->tenant_id);
+        } elseif (!empty($validated['tenant_code'])) {
             $tenant = Tenant::where('tenant_code', $validated['tenant_code'])->first();
         } else {
-            // Automatically resolve tenant based on logged-in user or fallback to PUBLIC
-            $currentUser = $request->user();
-            if ($currentUser && $currentUser->tenant_id) {
-                $tenant = Tenant::find($currentUser->tenant_id);
-            } else {
-                $tenant = Tenant::where('tenant_code', 'PUBLIC')->first();
-            }
+            $tenant = Tenant::where('tenant_code', 'PUBLIC')->first();
         }
 
         if (!$tenant) {
@@ -93,7 +105,7 @@ class AuthController extends Controller
             'email' => $email,
             'username' => $username,
             'password' => Hash::make($validated['password']),
-            'role' => $validated['role'] ?? 'student',
+            'role' => $role,
             'tenant_id' => $tenant->id,
             'dob' => $request->input('dob'),
         ]);
