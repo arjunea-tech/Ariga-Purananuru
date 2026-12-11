@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/storage/session_storage.dart';
+import '../../core/config/env.dart';
 import '../../core/theme/app_theme.dart';
 
 class _Tab {
@@ -72,7 +73,7 @@ class _TabsShellState extends ConsumerState<TabsShell> with SingleTickerProvider
     final tenant = ref.read(sessionStorageProvider).tenantCode;
     return [
       for (var i = 0; i < _tabs.length; i++)
-        if (_tabs[i].id != 'store' || tenant == 'PUBLIC') i,
+        if (_tabs[i].id != 'store' || (Env.enableStore && tenant == 'PUBLIC')) i,
     ];
   }
 

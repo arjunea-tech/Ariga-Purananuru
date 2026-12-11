@@ -7,6 +7,9 @@
 class Env {
   Env._();
 
+  /// Feature flag to enable/disable the Store & course purchasing flow.
+  static const bool enableStore = false;
+
   static const apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: bool.fromEnvironment('dart.vm.product') ? 'https://azhagutamil.com/api' : 'http://127.0.0.1:8000/api',

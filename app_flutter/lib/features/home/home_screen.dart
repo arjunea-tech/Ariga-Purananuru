@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/env.dart';
 import '../../core/utils/json.dart';
 import '../../shared/ui/avatar.dart';
 import '../../shared/ui/bs.dart';
@@ -159,10 +160,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           iconColor: Bs.primary,
           iconBg: const Color(0xFFF0F9FF),
           title: 'பாடங்கள் எதுவும் ஒதுக்கப்படவில்லை',
-          message: 'நீங்கள் இன்னும் எந்தப் பாடங்களையும் வாங்கவில்லை. கற்றலைத் தொடங்க எங்களது ஸ்டோர் பக்கத்திற்குச் செல்லுங்கள்!',
-          buttonLabel: 'ஸ்டோருக்குச் செல்லவும்',
+          message: Env.enableStore
+              ? 'நீங்கள் இன்னும் எந்தப் பாடங்களையும் வாங்கவில்லை. கற்றலைத் தொடங்க எங்களது ஸ்டோர் பக்கத்திற்குச் செல்லுங்கள்!'
+              : 'உங்களுக்கு இன்னும் பாடங்கள் எதுவும் ஒதுக்கப்படவில்லை. விரைவில் பாடங்கள் சேர்க்கப்படும்.',
+          buttonLabel: Env.enableStore ? 'ஸ்டோருக்குச் செல்லவும்' : 'புதுப்பிக்கவும்',
           gradient: const [Color(0xFF0EA5E9), Color(0xFF2563EB)],
-          onPressed: () => context.go('/store'),
+          onPressed: Env.enableStore ? () => context.go('/store') : _load,
         ),
       if (_courses.isNotEmpty) ...[
         const _SectionTitle('தொடர்ந்து படிக்க'),
