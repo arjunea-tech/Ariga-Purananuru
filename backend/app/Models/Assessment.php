@@ -35,6 +35,14 @@ class Assessment extends Model
         'duration_minutes' => 'integer',
     ];
 
+    /** Keeps the correct answers out of what a student receives. */
+    public function hideAnswers(): static
+    {
+        $this->questions->each(fn ($question) => $question->options->makeHidden('is_correct'));
+
+        return $this;
+    }
+
     public function level(): BelongsTo
     {
         return $this->belongsTo(Level::class);

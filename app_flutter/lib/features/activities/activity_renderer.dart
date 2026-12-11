@@ -252,10 +252,22 @@ Map<String, dynamic> normalizeActivity(Map<String, dynamic> raw) {
 
 /// `app-activity-renderer`: normalizes the activity and shows its game.
 class ActivityRenderer extends StatefulWidget {
-  const ActivityRenderer({super.key, required this.activity, required this.onAnswered});
+  const ActivityRenderer({
+    super.key,
+    required this.activity,
+    required this.onAnswered,
+    this.showFeedback = true,
+    this.selectedOptionId,
+  });
 
   final Map<String, dynamic> activity;
   final OnAnswered onAnswered;
+
+  /// Exams turn this off: multiple-choice answers are not marked and can be changed.
+  final bool showFeedback;
+
+  /// The multiple-choice option picked earlier, if any.
+  final Object? selectedOptionId;
 
   /// Games that take the whole stage instead of sitting in the lesson card.
   static bool isFullScreen(Map<String, dynamic> activity) {
@@ -286,7 +298,12 @@ class _ActivityRendererState extends State<ActivityRenderer> {
     void onSeer(Map<String, dynamic> e) => _emit(seerType, e);
 
     final Widget game = switch (type) {
-      'mcq' => McqActivity(activity: _data, onAnswered: on),
+      'mcq' => McqActivity(
+          activity: _data,
+          onAnswered: on,
+          showFeedback: widget.showFeedback,
+          selectedOptionId: widget.selectedOptionId,
+        ),
       'fill_blanks' => FillBlanksActivity(activity: _data, onAnswered: on),
       'flashcard' => FlashcardActivity(activity: _data, onAnswered: on),
       'match' => MatchActivity(activity: _data, onAnswered: on),

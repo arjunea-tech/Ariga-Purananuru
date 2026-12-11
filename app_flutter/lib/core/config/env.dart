@@ -1,6 +1,7 @@
 /// Build-time configuration.
 ///
-/// Local web/desktop uses the Laravel server on this machine by default.
+/// Release builds use the live server. Debug builds use the Laravel server on
+/// this machine.
 /// For the Android emulator, override with:
 ///   flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api
 class Env {
@@ -8,7 +9,7 @@ class Env {
 
   static const apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://127.0.0.1:8000/api',
+    defaultValue: bool.fromEnvironment('dart.vm.product') ? 'https://azhagutamil.com/api' : 'http://127.0.0.1:8000/api',
   );
 
   /// The site root (`environment.baseUrl` in the Angular app): the API URL without `/api`.

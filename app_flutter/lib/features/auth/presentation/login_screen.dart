@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../state/auth_controller.dart';
+import 'forgot_password_dialog.dart';
 
 /// Student login, ported from the Ionic `login` component (manuscript scroll design).
 class LoginScreen extends ConsumerStatefulWidget {
@@ -186,7 +187,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () => showDialog<void>(
+                              context: context,
+                              builder: (_) => ForgotPasswordDialog(login: _login.text.trim()),
+                            ),
+                            child: const Text('Forgot password?'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         FilledButton(
                           onPressed: _formValid && !_loading ? _submit : null,
                           child: Text(_loading ? 'Signing in...' : 'Sign in'),

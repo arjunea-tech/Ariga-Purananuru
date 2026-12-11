@@ -90,6 +90,13 @@ class AuthController extends Notifier<AuthState> {
     state = const SignedOut();
   }
 
+  /// Deletes the account on the server and signs out.
+  Future<void> deleteAccount(String password) async {
+    await _repo.deleteAccount(password);
+    await _session.clear();
+    state = const SignedOut();
+  }
+
   /// Called by the API client on a 401: the token expired or was revoked.
   Future<void> onSessionExpired() async {
     if (state is! SignedIn) return;

@@ -1,22 +1,9 @@
-import { Component, OnInit, inject, signal, HostListener, computed, Pipe, PipeTransform } from '@angular/core';
+import { Component, OnInit, inject, signal, HostListener, computed } from '@angular/core';
 import { ReactiveFormsModule, FormsModule, FormBuilder, FormGroup, Validators, FormArray } from '@angular/forms';
-import { DomSanitizer } from '@angular/platform-browser';
 
 import { TranslateModule } from '@ngx-translate/core';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
-
-@Pipe({
-  name: 'safeHtml',
-  standalone: true
-})
-export class SafeHtmlPipe implements PipeTransform {
-  private sanitizer = inject(DomSanitizer);
-  transform(value: any) {
-    return this.sanitizer.bypassSecurityTrustHtml(value);
-  }
-}
-
 
 import { ContentService, ContentData, Attachment } from '../../services/content';
 import { ChapterService, ChapterData } from '../../services/chapter';
@@ -43,7 +30,6 @@ import {
     McvInputField,
     McvToggleField,
     TranslateModule,
-    SafeHtmlPipe,
     ActivityRenderer
 ],
   templateUrl: './content.html',
@@ -164,6 +150,11 @@ export class Content implements OnInit {
             config: {
               endpoints: {
                 byFile: environment.apiUrl + '/contents/upload',
+              },
+              field: 'file',
+              additionalRequestHeaders: {
+                Accept: 'application/json',
+                Authorization: `Bearer ${localStorage.getItem('auth_token')}`
               }
             }
           },

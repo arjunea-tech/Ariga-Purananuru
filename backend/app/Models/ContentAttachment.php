@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\URL;
 
 class ContentAttachment extends Model
 {
@@ -18,7 +19,20 @@ class ContentAttachment extends Model
         'deleted_by'
     ];
 
-    protected $appends = ['url'];
+    /** A Cloudinary URL, or the bare file name of an old local upload. */
+    public const UNIQUE_ID_PATTERN = '#^(https://res\.cloudinary\.com/\S+|[A-Za-z0-9][A-Za-z0-9._-]*)$#';
+
+    protected $appends = ['url', 'download_url'];
+
+    /** Works without signing in, so apps can open it in a browser, but only for a few hours. */
+    public function getDownloadUrlAttribute(): ?string
+    {
+        if (!$this->exists) {
+            return null;
+        }
+
+        return url(URL::temporarySignedRoute('attachments.download', now()->addHours(6), ['id' => $this->id], absolute: false));
+    }
 
     public function getUrlAttribute()
     {

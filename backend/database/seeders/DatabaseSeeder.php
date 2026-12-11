@@ -15,18 +15,42 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Seed Super Admin (Global Administrator with no tenant_id)
-        User::updateOrCreate(
+        // 1. Seed Super Admin. An existing one keeps its password.
+        $password = config('app.super_admin_password');
+        if (!$password) {
+            if (app()->environment('production')) {
+                throw new \RuntimeException('Set SUPER_ADMIN_PASSWORD in .env before seeding production.');
+            }
+            $password = 'admin123';
+        }
+        User::firstOrCreate(
             ['email' => 'admin@ariga.local'],
             [
                 'username' => 'superadmin',
                 'name' => 'Super Admin',
-                'password' => Hash::make('admin123'),
+                'password' => $password,
                 'role' => 'super_admin',
                 'tenant_id' => null,
             ]
         );
 
+        if (!app()->environment('production')) {
+            $this->seedDemoUsers();
+        }
+
+        $this->call([
+            TamilYappuSeeder::class,
+            PracticeWordSeeder::class,
+            EluthuActivitySeeder::class,
+            YappuSeerActivitySeeder::class,
+            YappuSeerWordSeeder::class,
+            GlobalTenantSeeder::class,
+        ]);
+    }
+
+    /** These have known passwords, so they are never seeded in production. */
+    private function seedDemoUsers(): void
+    {
         // 2. Seed a default Tenant (strictly required to link tenant-scoped users)
         $tenant = Tenant::updateOrCreate(
             ['tenant_code' => 'SCH-001'],
@@ -63,14 +87,5 @@ class DatabaseSeeder extends Seeder
                 'tenant_id' => $tenant->id,
             ]
         );
-        $this->call([
-            TamilYappuSeeder::class,
-            PracticeWordSeeder::class,
-            EluthuActivitySeeder::class,
-            YappuSeerActivitySeeder::class,
-            YappuSeerWordSeeder::class,
-            GlobalTenantSeeder::class,
-            
-        ]);
     }
 }

@@ -118,6 +118,9 @@ return [
     |
     */
 
+    // Password of the super admin the seeder creates.
+    'super_admin_password' => env('SUPER_ADMIN_PASSWORD'),
+
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),

@@ -5,18 +5,33 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Content;
 use App\Models\ContentAttachment;
+use App\Services\CourseAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class ContentController extends Controller
 {
+    private const UPLOAD_TYPES = 'jpg,jpeg,png,gif,webp,mp4,mov,avi,mkv,webm,mp3,wav,ogg,m4a,pdf,doc,docx,xls,xlsx,ppt,pptx';
+
+    public function __construct(private CourseAccess $access)
+    {
+    }
+
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
-        return Content::with(['chapters', 'attachments'])->orderBy('sort_order')->get();
+        $query = Content::with(['chapters', 'attachments'])->orderBy('sort_order');
+
+        $user = $request->user();
+        if (!$this->access->seesEverything($user)) {
+            $chapterIds = $this->access->chapterIds($this->access->courseIds($user));
+            $query->where('is_active', true)->whereHas('chapters', fn ($q) => $q->whereIn('chapters.id', $chapterIds));
+        }
+
+        return $query->get();
     }
 
     /**
@@ -25,7 +40,7 @@ class ContentController extends Controller
     public function upload(Request $request)
     {
         $request->validate([
-            'file' => 'required|file|max:5120', // 5MB max (KB limits)
+            'file' => 'required|file|max:5120|extensions:' . self::UPLOAD_TYPES . '|mimes:' . self::UPLOAD_TYPES . ',qt,oga,ogv,mpga', // 5MB max (KB limits)
         ]);
 
         $file = $request->file('file');
@@ -34,7 +49,7 @@ class ContentController extends Controller
         
         // Determine subfolder by extension for Cloudinary organization
         $folder = match(true) {
-            in_array($extension, ['jpg','jpeg','png','gif','webp','svg']) => 'images',
+            in_array($extension, ['jpg','jpeg','png','gif','webp']) => 'images',
             in_array($extension, ['mp4','mov','avi','mkv','webm'])        => 'videos',
             $extension === 'pdf'                                          => 'pdfs',
             in_array($extension, ['doc','docx'])                          => 'docs',
@@ -67,10 +82,13 @@ class ContentController extends Controller
             $uniqueId = $url; // We store the full URL as unique_id
         } catch (\Exception $e) {
             Log::error("Cloudinary upload failed: " . $e->getMessage());
-            return response()->json(['error' => 'Cloudinary upload failed: ' . $e->getMessage()], 500);
+            return response()->json(['error' => 'Upload failed. Please try again.'], 500);
         }
 
         return response()->json([
+            // The EditorJS image tool expects these two.
+            'success'       => 1,
+            'file'          => ['url' => $url],
             'url'           => $url,
             'unique_id'     => $uniqueId,
             'original_name' => $originalName,
@@ -79,6 +97,7 @@ class ContentController extends Controller
             'type'          => $folder,
         ]);
     }
+
     private function formatSizeUnits($bytes)
     {
         if ($bytes >= 1048576) {
@@ -112,6 +131,9 @@ class ContentController extends Controller
             'urls.*'         => 'nullable|string',
             'attachments'    => 'nullable|array',
             'attachments.*'  => 'nullable|array',
+            'attachments.*.unique_id' => ['nullable', 'string', 'max:255', 'regex:' . ContentAttachment::UNIQUE_ID_PATTERN],
+            'attachments.*.original_name' => 'nullable|string|max:255',
+            'attachments.*.alias_name' => 'nullable|string|max:255',
         ]);
 
         $validated['external_url'] = !empty($validated['urls'])
@@ -131,7 +153,7 @@ class ContentController extends Controller
                     $content->attachments()->create([
                         'unique_id'     => $attachment['unique_id'],
                         'original_name' => $attachment['original_name'] ?? '',
-                        'alias_name'    => $attachment['alias_name'] ?? $attachment['original_name'],
+                        'alias_name'    => $attachment['alias_name'] ?? $attachment['original_name'] ?? '',
                         'file_size'     => $attachment['size'] ?? '',
                         'file_extension'=> $attachment['extension'] ?? '',
                     ]);
@@ -145,8 +167,18 @@ class ContentController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Content $content)
+    public function show(Request $request, Content $content)
     {
+        $user = $request->user();
+        if (!$this->access->seesEverything($user)) {
+            $chapterIds = $this->access->chapterIds($this->access->courseIds($user));
+            abort_unless(
+                $content->is_active && $content->chapters()->whereIn('chapters.id', $chapterIds)->exists(),
+                403,
+                'You do not have access to this content.'
+            );
+        }
+
         return $content->load(['chapters', 'attachments']);
     }
 
@@ -166,6 +198,9 @@ class ContentController extends Controller
             'urls.*'         => 'nullable|string',
             'attachments'    => 'nullable|array',
             'attachments.*'  => 'nullable|array',
+            'attachments.*.unique_id' => ['nullable', 'string', 'max:255', 'regex:' . ContentAttachment::UNIQUE_ID_PATTERN],
+            'attachments.*.original_name' => 'nullable|string|max:255',
+            'attachments.*.alias_name' => 'nullable|string|max:255',
         ]);
 
         $validated['external_url'] = !empty($validated['urls'])
@@ -191,14 +226,14 @@ class ContentController extends Controller
                         $content->attachments()->create([
                             'unique_id'     => $attachment['unique_id'],
                             'original_name' => $attachment['original_name'] ?? '',
-                            'alias_name'    => $attachment['alias_name'] ?? $attachment['original_name'],
+                            'alias_name'    => $attachment['alias_name'] ?? $attachment['original_name'] ?? '',
                             'file_size'     => $attachment['size'] ?? '',
                             'file_extension'=> $attachment['extension'] ?? '',
                         ]);
                     } else {
                         // Update alias_name if changed
                         $content->attachments()->where('unique_id', $attachment['unique_id'])->update([
-                            'alias_name' => $attachment['alias_name'] ?? $attachment['original_name']
+                            'alias_name' => $attachment['alias_name'] ?? $attachment['original_name'] ?? ''
                         ]);
                     }
                 }
@@ -220,11 +255,14 @@ class ContentController extends Controller
         return response()->noContent();
     }
 
+    /** Reached through the signed, expiring link in an attachment's download_url. */
     public function downloadAttachment(Request $request, $id)
     {
-        $attachment = ContentAttachment::findOrFail($id);
+        $attachment = ContentAttachment::where('is_deleted', false)->findOrFail($id);
+        // Never fetch anything but our own storage, whatever the row says.
+        abort_unless(preg_match(ContentAttachment::UNIQUE_ID_PATTERN, $attachment->unique_id), 404);
         $url = $attachment->url; // Cloudinary URL
-        
+
         $filename = ($attachment->alias_name ?: $attachment->original_name);
         
         // Ensure extension matches
@@ -238,15 +276,17 @@ class ContentController extends Controller
             $filename .= '.' . $ext;
         }
 
-        $disposition = $request->query('disposition', 'attachment'); // inline or attachment
-        
-        $headers = [
-            'Content-Type' => 'application/octet-stream',
-            'Content-Disposition' => $disposition . '; filename="' . rawurlencode($filename) . '"',
-        ];
+        $inline = $request->query('disposition') === 'inline' && strtolower($ext) === 'pdf';
 
-        return response()->streamDownload(function () use ($url) {
-            echo file_get_contents($url);
-        }, $filename, $headers);
+        $stream = @fopen($url, 'r');
+        abort_unless($stream, 502, 'The file could not be loaded.');
+
+        return response()->streamDownload(function () use ($stream) {
+            fpassthru($stream);
+            fclose($stream);
+        }, str_replace(['/', '\\'], '-', $filename), [
+            'Content-Type' => $inline ? 'application/pdf' : 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
+        ], $inline ? 'inline' : 'attachment');
     }
 }

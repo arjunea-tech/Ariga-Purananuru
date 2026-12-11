@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PackageController;
 use App\Http\Controllers\TenantController;
@@ -23,9 +24,11 @@ use App\Http\Controllers\YappuSeerWordController;
 | Public Routes
 |--------------------------------------------------------------------------
 */
-Route::middleware('throttle:5,1')->group(function () {
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login');
+Route::middleware('throttle:accounts')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
-    Route::post('/login', [AuthController::class, 'login'])->name('login');
+    Route::post('/forgot-password', [AccountController::class, 'forgotPassword']);
+    Route::post('/reset-password', [AccountController::class, 'resetPassword']);
 });
 Route::get('/tenants/brand/{code}', [TenantController::class, 'getBranding']);
 Route::get('/practice-words', [PracticeWordController::class, 'index']);
@@ -37,7 +40,8 @@ Route::get('courses', [CourseController::class, 'index']);
 Route::get('courses/{course}', [CourseController::class, 'show']);
 Route::get('store/courses', [CourseController::class, 'getStorefront']);
 Route::get('courses/{course}/player-structure', [CourseController::class, 'getPlayerStructure']);
-Route::get('attachments/{id}/download', [ContentController::class, 'downloadAttachment']);
+Route::get('attachments/{id}/download', [ContentController::class, 'downloadAttachment'])
+    ->middleware('signed:relative,disposition')->name('attachments.download');
 Route::get('learning-modes', [LearningModeController::class, 'index']);
 
 
@@ -74,50 +78,16 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
         Route::put('packages/{package}', [PackageController::class, 'update']);
         Route::delete('packages/{package}', [PackageController::class, 'destroy']);
 
-        // Word banks shared by every tenant's games
-        Route::get('admin/practice-words', [PracticeWordController::class, 'manage']);
-        Route::post('admin/practice-words', [PracticeWordController::class, 'store']);
-        Route::put('admin/practice-words/{practiceWord}', [PracticeWordController::class, 'update']);
-        Route::delete('admin/practice-words/{practiceWord}', [PracticeWordController::class, 'destroy']);
-        Route::get('admin/yappu-seer-words', [YappuSeerWordController::class, 'manage']);
-        Route::post('admin/yappu-seer-words', [YappuSeerWordController::class, 'store']);
-        Route::put('admin/yappu-seer-words/{yappuSeerWord}', [YappuSeerWordController::class, 'update']);
-        Route::delete('admin/yappu-seer-words/{yappuSeerWord}', [YappuSeerWordController::class, 'destroy']);
-    });
-
-    /*
-     * 🏢 Tenant Admin and Super Admin Resources
-     */
-    Route::middleware(['role:super_admin,admin,tenant_admin'])->group(function () {
-        Route::get('tenants', [TenantController::class, 'index']);
-        Route::get('tenants/{tenant}', [TenantController::class, 'show']);
-        Route::put('tenants/{tenant}/branding', [TenantController::class, 'updateBranding']);
-
-        Route::get('packages', [PackageController::class, 'index']);
-        Route::get('packages/{package}', [PackageController::class, 'show']);
-
-        Route::apiResource('properties', PropertyController::class);
-        
-        // Course-Package-Level mapping (Consolidated in PackageController)
+        // What a school may use
+        Route::apiResource('properties', PropertyController::class)->only(['store', 'update', 'destroy']);
         Route::post('packages/{packageId}/levels', [PackageController::class, 'mapLevels']);
         Route::delete('packages/{packageId}/levels/{levelId}', [PackageController::class, 'unmapLevel']);
-    });
 
-    /*
-     * 🏫 Staff (Super Admin, Admin, Staff) Resources
-     */
-    Route::middleware(['role:super_admin,admin,staff'])->group(function () {
+        // Courses and lessons, shared by every school
         Route::post('courses', [CourseController::class, 'store']);
         Route::post('courses/upload-cover', [CourseController::class, 'uploadCoverImage']);
         Route::put('courses/{course}', [CourseController::class, 'update']);
         Route::delete('courses/{course}', [CourseController::class, 'destroy']);
-        Route::post('users/import', [AuthController::class, 'batchImport']);
-        Route::get('users', [AuthController::class, 'getUsers']);
-        Route::put('users/{user}', [AuthController::class, 'updateUser']);
-        Route::delete('users/{user}', [AuthController::class, 'destroyUser']);
-        Route::get('users/{userId}/progress-stats', [DashboardController::class, 'getStudentStatsForStaff']);
-        Route::get('dashboard/tenant-stats', [DashboardController::class, 'getTenantStats']);
-        
         Route::post('levels', [LevelController::class, 'store']);
         Route::put('levels/{level}', [LevelController::class, 'update']);
         Route::delete('levels/{level}', [LevelController::class, 'destroy']);
@@ -150,6 +120,43 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
 
         // Chapter-Level mapping (Consolidated in ChapterController)
         Route::post('chapters/{chapterId}/levels', [ChapterController::class, 'mapLevels']);
+
+        // Word banks shared by every tenant's games
+        Route::get('admin/practice-words', [PracticeWordController::class, 'manage']);
+        Route::post('admin/practice-words', [PracticeWordController::class, 'store']);
+        Route::put('admin/practice-words/{practiceWord}', [PracticeWordController::class, 'update']);
+        Route::delete('admin/practice-words/{practiceWord}', [PracticeWordController::class, 'destroy']);
+        Route::get('admin/yappu-seer-words', [YappuSeerWordController::class, 'manage']);
+        Route::post('admin/yappu-seer-words', [YappuSeerWordController::class, 'store']);
+        Route::put('admin/yappu-seer-words/{yappuSeerWord}', [YappuSeerWordController::class, 'update']);
+        Route::delete('admin/yappu-seer-words/{yappuSeerWord}', [YappuSeerWordController::class, 'destroy']);
+    });
+
+    /*
+     * 🏢 Tenant Admin and Super Admin Resources
+     */
+    Route::middleware(['role:super_admin,admin,tenant_admin'])->group(function () {
+        Route::get('tenants', [TenantController::class, 'index']);
+        Route::get('tenants/{tenant}', [TenantController::class, 'show']);
+        Route::put('tenants/{tenant}/branding', [TenantController::class, 'updateBranding']);
+
+        Route::get('packages', [PackageController::class, 'index']);
+        Route::get('packages/{package}', [PackageController::class, 'show']);
+
+        Route::apiResource('properties', PropertyController::class)->only(['index', 'show']);
+
+    });
+
+    /*
+     * 🏫 Staff (Super Admin, Admin, Staff) Resources
+     */
+    Route::middleware(['role:super_admin,admin,staff'])->group(function () {
+        Route::post('users/import', [AuthController::class, 'batchImport']);
+        Route::get('users', [AuthController::class, 'getUsers']);
+        Route::put('users/{user}', [AuthController::class, 'updateUser']);
+        Route::delete('users/{user}', [AuthController::class, 'destroyUser']);
+        Route::get('users/{userId}/progress-stats', [DashboardController::class, 'getStudentStatsForStaff']);
+        Route::get('dashboard/tenant-stats', [DashboardController::class, 'getTenantStats']);
     });
 
     /*
@@ -200,9 +207,11 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
     
     // Profile Settings & dynamic updates
     Route::put('/profile', [AuthController::class, 'updateProfile']);
+    Route::put('/password', [AccountController::class, 'changePassword'])->middleware('throttle:10,1');
+    Route::delete('/account', [AccountController::class, 'destroy'])->middleware('throttle:10,1');
 
     // Record student activity for XP & streak tracking
-    Route::post('student/record-activity', [DashboardController::class, 'recordActivity']);
+    Route::post('student/record-activity', [DashboardController::class, 'recordActivity'])->middleware('throttle:60,1');
 
     // Support Tickets
     Route::post('support/tickets', [SupportTicketController::class, 'store']);

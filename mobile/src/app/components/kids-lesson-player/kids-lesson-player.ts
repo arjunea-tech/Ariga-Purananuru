@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify';
 import { Component, input, Output, EventEmitter, OnInit, OnDestroy, signal, effect, computed, inject, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DomSanitizer, SafeHtml, SafeResourceUrl } from '@angular/platform-browser';
@@ -89,6 +90,11 @@ export class KidsLessonPlayer implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private sanitizer = inject(DomSanitizer);
 
+  /** Lesson HTML keeps its styling, but loses any script. */
+  private safeHtml(html: string): SafeHtml {
+    return this.sanitizer.bypassSecurityTrustHtml(DOMPurify.sanitize(html));
+  }
+
   isYouTubeUrl(url: string): boolean {
     if (!url || typeof url !== 'string') return false;
     return url.includes('youtube.com') || url.includes('youtu.be');
@@ -107,7 +113,7 @@ export class KidsLessonPlayer implements OnInit, OnDestroy {
       videoId = url.split('youtube.com/shorts/')[1]?.split('?')[0]?.split('&')[0];
     }
     
-    const embedUrl = videoId ? `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0` : url;
+    const embedUrl = videoId ? `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0` : 'about:blank';
     return this.sanitizer.bypassSecurityTrustResourceUrl(embedUrl);
   }
 
@@ -199,13 +205,13 @@ export class KidsLessonPlayer implements OnInit, OnDestroy {
         };
 
         if (Array.isArray(pageData)) {
-          return this.sanitizer.bypassSecurityTrustHtml(pageData.map((b: any) => renderBlock(b)).join(''));
+          return this.safeHtml(pageData.map((b: any) => renderBlock(b)).join(''));
         } else {
-          return this.sanitizer.bypassSecurityTrustHtml(renderBlock(pageData));
+          return this.safeHtml(renderBlock(pageData));
         }
       } else {
         const rawContent = (typeof step.data === 'string' ? step.data : (step.data.html || step.data.text || step.data.content || ''));
-        return this.sanitizer.bypassSecurityTrustHtml(`<div class="fw-bold text-start" style="font-size: clamp(1.1rem, 3.2vw, 1.4rem); line-height: 1.8; font-family: 'Nunito', 'Comic Sans MS', sans-serif;">${rawContent}</div>`);
+        return this.safeHtml(`<div class="fw-bold text-start" style="font-size: clamp(1.1rem, 3.2vw, 1.4rem); line-height: 1.8; font-family: 'Nunito', 'Comic Sans MS', sans-serif;">${rawContent}</div>`);
       }
     }
     return '';

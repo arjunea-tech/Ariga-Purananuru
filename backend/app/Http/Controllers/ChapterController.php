@@ -3,13 +3,23 @@
 namespace App\Http\Controllers;
 
 use App\Models\Chapter;
+use App\Services\CourseAccess;
 use Illuminate\Http\Request;
 
 class ChapterController extends Controller
 {
+    public function __construct(private CourseAccess $access)
+    {
+    }
+
     public function index(Request $request)
     {
         $query = Chapter::query();
+
+        $user = $request->user();
+        if (!$this->access->seesEverything($user)) {
+            $query->whereIn('id', $this->access->chapterIds($this->access->courseIds($user)));
+        }
 
         if ($request->has('level_id')) {
             $levelId = $request->level_id;
@@ -38,8 +48,10 @@ class ChapterController extends Controller
         return response()->json($chapter->load(['contents.attachments', 'assessments']), 201);
     }
 
-    public function show(Chapter $chapter)
+    public function show(Request $request, Chapter $chapter)
     {
+        abort_unless($this->access->canViewChapter($request->user(), $chapter->id), 403, 'You do not have access to this chapter.');
+
         return response()->json($chapter->load(['contents.attachments', 'assessments', 'activities']));
     }
 
@@ -87,7 +99,7 @@ class ChapterController extends Controller
         $chapter = Chapter::findOrFail($chapterId);
         
         $syncData = [];
-        foreach ($validated['level_ids'] as $index => $levelId) {
+        foreach ($validated['level_ids'] ?? [] as $index => $levelId) {
             $syncData[$levelId] = [
                 'sort_order' => $index,
                 'is_active' => true

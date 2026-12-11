@@ -4,11 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\Level;
 use App\Models\Chapter;
+use App\Services\CourseAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class LevelController extends Controller
 {
+    public function __construct(private CourseAccess $access)
+    {
+    }
+
     public function index(Request $request)
     {
         $query = Level::query();
@@ -36,9 +41,17 @@ class LevelController extends Controller
         return response()->json($level, 201);
     }
 
-    public function show(Level $level)
+    public function show(Request $request, Level $level)
     {
-        return response()->json($level->load(['assessments.questions.options']));
+        $user = $request->user();
+        abort_unless($this->access->canViewLevel($user, $level->id), 403, 'You do not have access to this level.');
+
+        $level->load(['assessments.questions.options']);
+        if (!$this->access->seesEverything($user)) {
+            $level->assessments->each->hideAnswers();
+        }
+
+        return response()->json($level);
     }
 
     public function update(Request $request, Level $level)
@@ -90,7 +103,7 @@ class LevelController extends Controller
         $level = Level::findOrFail($levelId);
         
         $syncData = [];
-        foreach ($validated['chapter_ids'] as $index => $chapterId) {
+        foreach ($validated['chapter_ids'] ?? [] as $index => $chapterId) {
             $syncData[$chapterId] = [
                 'sort_order' => $index,
                 'is_active' => true

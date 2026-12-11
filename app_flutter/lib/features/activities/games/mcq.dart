@@ -6,21 +6,31 @@ import '../activity_kit.dart';
 
 /// `app-activity-mcq`.
 class McqActivity extends ActivityWidget {
-  const McqActivity({super.key, required super.activity, required super.onAnswered});
+  const McqActivity({
+    super.key,
+    required super.activity,
+    required super.onAnswered,
+    this.showFeedback = true,
+    this.selectedOptionId,
+  });
+
+  /// Whether to mark the answer right or wrong; without it the answer can be changed.
+  final bool showFeedback;
+  final Object? selectedOptionId;
 
   @override
   State<McqActivity> createState() => _McqActivityState();
 }
 
 class _McqActivityState extends State<McqActivity> {
-  Object? _selected;
+  late Object? _selected = widget.selectedOptionId;
   bool _submitted = false;
 
   void _select(Map<String, dynamic> option) {
     if (_submitted) return;
     setState(() {
       _selected = option['id'];
-      _submitted = true;
+      _submitted = widget.showFeedback;
     });
     widget.onAnswered({'selectedOptionId': option['id'], 'isCorrect': option['isCorrect'] == true});
   }

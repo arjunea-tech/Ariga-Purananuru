@@ -19,10 +19,11 @@ import '../../shared/ui/common.dart';
 import '../auth/models/user.dart';
 import '../auth/state/auth_controller.dart';
 import '../learning/data/learning_repository.dart';
+import 'account_security.dart';
 import 'profile_data.dart';
 import 'profile_screen.dart' show EditDot, pinkDark;
 
-enum ProfileSheet { personalInfo, certificates, stats, help }
+enum ProfileSheet { personalInfo, certificates, stats, security, help }
 
 /// Opens one of the profile menu panels as a bottom sheet (the Ionic modals).
 Future<void> openProfileSheet(BuildContext context, ProfileSheet sheet) {
@@ -30,6 +31,7 @@ Future<void> openProfileSheet(BuildContext context, ProfileSheet sheet) {
     ProfileSheet.personalInfo => ('Personal Info', Icons.badge_outlined, Bs.primary),
     ProfileSheet.certificates => ('My Certificates', Icons.workspace_premium_outlined, Bs.warning),
     ProfileSheet.stats => ('My Statistics', Icons.trending_up, Bs.success),
+    ProfileSheet.security => ('Password & Account', Icons.lock_outline, Bs.primary),
     ProfileSheet.help => ('Help & Support', Icons.help_outline, Bs.info),
   };
   return showModalBottomSheet(
@@ -73,6 +75,7 @@ Future<void> openProfileSheet(BuildContext context, ProfileSheet sheet) {
                 ProfileSheet.personalInfo => const _PersonalInfo(),
                 ProfileSheet.certificates => const _Certificates(),
                 ProfileSheet.stats => const _Stats(),
+                ProfileSheet.security => const AccountSecurity(),
                 ProfileSheet.help => const _Help(),
               },
             ),

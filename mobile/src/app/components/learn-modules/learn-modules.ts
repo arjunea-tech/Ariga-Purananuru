@@ -449,7 +449,7 @@ export class LearnModulesComponent implements OnInit {
           if (cont.attachments && cont.attachments.length > 0) {
             cont.attachments.forEach((att: any) => {
               const isPdf = (att.file_extension || '').toLowerCase() === 'pdf';
-              const downloadUrl = `${environment.apiUrl}/attachments/${att.id}/download` + (isPdf ? '?disposition=inline' : '?disposition=attachment');
+              const downloadUrl = att.download_url + (isPdf ? '&disposition=inline' : '');
               documents.push({
                 chapterName: chap.name || 'அத்தியாயம்',
                 fileName: att.alias_name || att.original_name || 'பாட புத்தகம் / ஆவணம்',
@@ -608,7 +608,7 @@ export class LearnModulesComponent implements OnInit {
       videoId = url.split('youtube.com/shorts/')[1]?.split('?')[0]?.split('&')[0];
     }
     
-    const embedUrl = videoId ? `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0` : url;
+    const embedUrl = videoId ? `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0` : 'about:blank';
     return this.sanitizer.bypassSecurityTrustResourceUrl(embedUrl);
   }
 

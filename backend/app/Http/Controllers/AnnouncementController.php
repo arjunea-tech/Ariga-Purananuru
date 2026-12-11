@@ -50,6 +50,8 @@ class AnnouncementController extends Controller
         ]);
 
         $user = $request->user();
+        // Without a school this would reach every school.
+        abort_unless($user->role === 'super_admin' || $user->tenant_id, 403);
 
         $tenantId = null;
         if ($user->role === 'super_admin') {

@@ -12,8 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Trust Hostinger VPS reverse proxy so HTTPS is detected correctly
-        $middleware->trustProxies(at: '*');
+        // Only nginx on this machine is a proxy. Trusting everyone would let a
+        // client fake its IP address and get around the login rate limit.
+        $middleware->trustProxies(at: ['127.0.0.1', '::1']);
         $middleware->alias([
             'identify.tenant' => \App\Http\Middleware\IdentifyTenant::class,
             'role' => \App\Http\Middleware\CheckRole::class,

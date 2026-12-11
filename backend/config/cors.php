@@ -27,17 +27,12 @@ return [
             'http://localhost:4200',
             'http://localhost:8100',
             'http://localhost:8000',
-            'https://ariga-purananuru-frontend.vercel.app',
-            'https://ariga-purananuru-mobile-kk8k.vercel.app',
         ],
         array_filter(array_map('trim', explode(',', env('ALLOWED_ORIGINS', ''))))
     ))),
 
-    'allowed_origins_patterns' => [
-        '#^https?://.*\.vercel\.app$#',
-        '#^https?://localhost(:[0-9]+)?$#',
-        '#^capacitor://localhost$#',
-    ],
+    // flutter run picks a random port
+    'allowed_origins_patterns' => env('APP_ENV') === 'local' ? ['#^http://(localhost|127\.0\.0\.1):[0-9]+$#'] : [],
 
     'allowed_headers' => ['*'],
 
@@ -45,6 +40,6 @@ return [
 
     'max_age' => 86400,
 
-    'supports_credentials' => true,
+    'supports_credentials' => false,
 
 ];

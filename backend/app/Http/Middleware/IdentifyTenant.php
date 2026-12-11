@@ -2,29 +2,37 @@
 
 namespace App\Http\Middleware;
 
-use Closure;
 use App\Models\Tenant;
+use Closure;
 use Illuminate\Http\Request;
 
 class IdentifyTenant
 {
     /**
-     * Handle an incoming request.
+     * Binds the school this request acts for. Everyone works in their own
+     * school; only a super admin may pick one with the X-Tenant-Code header.
      */
     public function handle(Request $request, Closure $next)
     {
-        $tenantCode = $request->header('X-Tenant-Code');
+        $user = $request->user();
 
-        if ($tenantCode) {
-            $tenant = Tenant::where('tenant_code', $tenantCode)
-                            ->where('is_active', true)
-                            ->first();
+        if ($user && $user->role !== 'super_admin') {
+            $tenant = $user->tenant;
 
-            if (!$tenant) {
+            if ($user->tenant_id && !$tenant?->is_active) {
+                // 401 makes the apps sign out.
+                return response()->json(['message' => 'Your school account is inactive.'], 401);
+            }
+        } else {
+            $code = $request->header('X-Tenant-Code');
+            $tenant = $code ? Tenant::where('tenant_code', $code)->where('is_active', true)->first() : null;
+
+            if ($code && !$tenant) {
                 return response()->json(['error' => 'Invalid or inactive tenant.'], 403);
             }
+        }
 
-            // Bind the active tenant into Laravel's service container
+        if ($tenant) {
             app()->instance('active_tenant', $tenant);
         }
 

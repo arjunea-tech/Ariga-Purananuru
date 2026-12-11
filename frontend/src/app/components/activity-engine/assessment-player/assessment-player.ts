@@ -8,7 +8,6 @@ import { ActivityRenderer, NormalizedActivity } from '../activity-renderer/activ
 interface Option {
   id: number;
   option_text: string;
-  is_correct: boolean;
 }
 
 interface Question {
@@ -174,7 +173,6 @@ export class AssessmentPlayerComponent implements OnInit, OnDestroy {
     });
 
     const body = {
-      user_id: 1, // Simulated current authenticated student ID
       answers: answersPayload
     };
 
@@ -192,37 +190,10 @@ export class AssessmentPlayerComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         console.error('Failed to submit assessment answers:', err);
-        // Fallback grading on connection error
-        this.calculateLocalFallback();
+        // Only the server can grade. The answers are kept, so the student can press Submit again.
+        alert('Could not submit your answers. Please check your internet connection and press Submit again.');
       }
     });
-  }
-
-  calculateLocalFallback(): void {
-    const exam = this.assessment();
-    if (!exam) return;
-
-    let correctAnswers = 0;
-    exam.questions.forEach(q => {
-      const selectedId = this.answersMap.get(q.id);
-      const correctOpt = q.options.find(o => o.is_correct);
-      if (correctOpt && correctOpt.id === selectedId) {
-        correctAnswers++;
-      }
-    });
-
-    const totalQuestions = exam.questions.length;
-    const score = totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0;
-    const passed = score >= exam.pass_percentage;
-
-    this.resultsData.set({
-      score,
-      passed,
-      total_questions: totalQuestions,
-      correct_answers: correctAnswers,
-      pass_percentage: exam.pass_percentage
-    });
-    this.gameState.set('results');
   }
 
   getStrokeDashoffset(score: number): number {

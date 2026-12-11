@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\CourseAccess;
 use Illuminate\Http\Request;
 
 use App\Models\Activity;
@@ -9,6 +10,10 @@ use Illuminate\Validation\Rule;
 
 class ActivityController extends Controller
 {
+    public function __construct(private CourseAccess $access)
+    {
+    }
+
     public function index(Request $request)
     {
         $query = Activity::with('chapter:id,name');
@@ -19,6 +24,12 @@ class ActivityController extends Controller
                 $q->where('tenant_id', $request->user()->tenant_id)
                   ->orWhereNull('tenant_id');
             });
+        }
+
+        $user = $request->user();
+        if (!$this->access->seesEverything($user)) {
+            $chapterIds = $this->access->chapterIds($this->access->courseIds($user));
+            $query->where(fn ($q) => $q->whereNull('chapter_id')->orWhereIn('chapter_id', $chapterIds));
         }
 
         if ($request->has('ids')) {
@@ -59,8 +70,10 @@ class ActivityController extends Controller
     public function show(Request $request, $id)
     {
         $activity = Activity::findOrFail($id);
+        $user = $request->user();
 
-        if ($request->user() && $request->user()->tenant_id && $activity->tenant_id !== $request->user()->tenant_id) {
+        $otherSchool = $user->tenant_id && $activity->tenant_id && (int) $activity->tenant_id !== (int) $user->tenant_id;
+        if ($otherSchool || ($activity->chapter_id && !$this->access->canViewChapter($user, $activity->chapter_id))) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
 
@@ -77,7 +90,7 @@ class ActivityController extends Controller
 
         $validated = $request->validate([
             'title' => 'sometimes|required|string|max:255',
-            'type' => 'sometimes|required|string',
+            'type' => ['sometimes', 'required', 'string', Rule::in(Activity::TYPES)],
             'chapter_id' => 'nullable|integer|exists:chapters,id',
             'data_json' => 'nullable|array',
         ]);

@@ -2,80 +2,44 @@
 
 namespace App\Services;
 
-use App\Models\Assessment;
-use App\Models\Chapter;
-use App\Models\UserAssessmentAttempt;
-use App\Models\UserCourseProgress;
-use App\Models\Package;
+use App\Models\LearningMode;
+use App\Models\User;
 
 class ProgressService
 {
-    /**
-     * Check if a user can access a specific chapter within a level.
-     */
-    public function canAccessChapter($userId, $chapterId, $levelId = null)
+    public function __construct(private CourseAccess $access)
     {
-        $chapter = Chapter::find($chapterId);
-        if (!$chapter) return false;
-
-        $learningMode = $this->getUserLearningMode($userId);
-
-        if ($learningMode === 'FREE_STYLE') {
-            return true;
-        }
-
-        // Strict Mode Logic:
-        // Check if previous chapter in this level is completed
-        if ($levelId) {
-            $currentSortOrder = \DB::table('level_chapter')
-                ->where('level_id', $levelId)
-                ->where('chapter_id', $chapterId)
-                ->value('sort_order') ?? 0;
-
-            $previousChapterId = \DB::table('level_chapter')
-                ->where('level_id', $levelId)
-                ->where('sort_order', '<', $currentSortOrder)
-                ->orderBy('sort_order', 'desc')
-                ->value('chapter_id');
-
-            if ($previousChapterId) {
-                if (!$this->isChapterCompleted($userId, $previousChapterId)) {
-                    return false;
-                }
-            }
-        }
-
-        return true;
     }
 
     /**
-     * Check if a chapter is completed by user.
+     * Code of the learning mode a student's school chose, for one course when
+     * given. 'strict' (chapters unlock in order) when nothing was chosen.
      */
-    public function isChapterCompleted($userId, $chapterId)
+    public function learningMode(?User $user, ?int $courseId = null): string
     {
-        // A chapter is completed if all mandatory assessments for it are passed
-        $mandatoryAssessments = Assessment::where('chapter_id', $chapterId)
-            ->where('is_mandatory', true)
-            ->get();
-
-        foreach ($mandatoryAssessments as $assessment) {
-            $passed = UserAssessmentAttempt::where('user_id', $userId)
-                ->where('assessment_id', $assessment->id)
-                ->where('passed', true)
-                ->exists();
-            if (!$passed) return false;
+        if (!$user || $user->role !== 'student' || !$user->tenant_id) {
+            return 'strict';
         }
 
-        return true;
+        $assignments = $this->access->activeAssignments($user->tenant_id)
+            ->whereNotNull('property_packages.learning_mode_ids')
+            ->get(['property_packages.course_id', 'property_packages.learning_mode_ids']);
+
+        // A row for this course wins over a package-wide row.
+        if ($courseId) {
+            $assignments = $assignments
+                ->filter(fn ($row) => $row->course_id === null || (int) $row->course_id === $courseId)
+                ->sortBy(fn ($row) => $row->course_id === null ? 1 : 0);
+        }
+
+        $modeIds = json_decode($assignments->first()->learning_mode_ids ?? '[]', true);
+
+        return LearningMode::find($modeIds[0] ?? null)?->code ?? 'strict';
     }
 
-    /**
-     * Placeholder for getting user learning mode.
-     * In a full implementation, this would join users -> subscriptions -> packages -> learning_modes.
-     */
-    public function getUserLearningMode($userId)
+    /** The apps treat any mode whose code contains "free" or "open" as free-style. */
+    public function isFreeStyle(?User $user): bool
     {
-        // Stub: Default to STRICT_MODE if unknown
-        return 'STRICT_MODE';
+        return preg_match('/free|open/i', $this->learningMode($user)) === 1;
     }
 }

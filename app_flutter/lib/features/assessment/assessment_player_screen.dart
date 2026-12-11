@@ -11,7 +11,6 @@ import '../../shared/ui/bs.dart';
 import '../../shared/ui/common.dart';
 import '../activities/activity_kit.dart';
 import '../activities/activity_renderer.dart';
-import '../auth/state/auth_controller.dart';
 import '../learning/data/learning_repository.dart';
 
 enum _State { start, active, results, error }
@@ -113,9 +112,7 @@ class _AssessmentPlayerScreenState extends ConsumerState<AssessmentPlayerScreen>
     final exam = _exam;
     if (exam == null || _submitting) return;
     _submitting = true;
-    final auth = ref.read(authControllerProvider);
     final body = {
-      'user_id': auth is SignedIn ? auth.user.id : 1,
       'answers': [for (final q in _questions) {'question_id': q['id'], 'selected_option_id': _answers[q['id']] ?? 0}],
     };
     try {
@@ -132,25 +129,15 @@ class _AssessmentPlayerScreenState extends ConsumerState<AssessmentPlayerScreen>
         _state = _State.results;
       });
     } catch (_) {
-      if (mounted) _localFallback();
+      // Only the server can grade. The answers are kept, so the student can submit again.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not submit your answers. Check your internet and press Submit again.')),
+        );
+      }
     } finally {
       _submitting = false;
     }
-  }
-
-  void _localFallback() {
-    var correct = 0;
-    for (final q in _questions) {
-      final opt = asMapList(q['options']).where((o) => truthy(o['is_correct'])).firstOrNull;
-      if (opt != null && opt['id'] == _answers[q['id']]) correct++;
-    }
-    final total = _questions.length;
-    final score = total > 0 ? (correct / total * 100).round() : 0;
-    final pass = asInt(_exam?['pass_percentage']);
-    setState(() {
-      _results = {'score': score, 'passed': score >= pass, 'total_questions': total, 'correct_answers': correct, 'pass_percentage': pass};
-      _state = _State.results;
-    });
   }
 
   void _backToCourse() => context.go('/learn');
@@ -294,7 +281,13 @@ class _AssessmentPlayerScreenState extends ConsumerState<AssessmentPlayerScreen>
           const SizedBox(height: 24),
           _glassBox(
             padding: const EdgeInsets.all(24),
-            child: ActivityRenderer(key: ValueKey('q${q['id']}-$_idx'), activity: q, onAnswered: _onAnswered),
+            child: ActivityRenderer(
+              key: ValueKey('q${q['id']}-$_idx'),
+              activity: q,
+              showFeedback: false,
+              selectedOptionId: _answers[q['id']],
+              onAnswered: _onAnswered,
+            ),
           ),
           const SizedBox(height: 24),
           Row(

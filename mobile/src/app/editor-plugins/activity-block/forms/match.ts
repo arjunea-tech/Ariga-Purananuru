@@ -1,3 +1,5 @@
+import { environment } from '../../../../environments/environment';
+
 export function renderMatchForm(
   parent: HTMLDivElement,
   data: any,
@@ -135,8 +137,12 @@ export function renderMatchForm(
         const formData = new FormData();
         formData.append('file', file);
 
-        fetch('http://127.0.0.1:8000/api/contents/upload', {
+        fetch(environment.apiUrl + '/contents/upload', {
           method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${localStorage.getItem('auth_token')}`
+          },
           body: formData
         })
           .then(res => res.json())

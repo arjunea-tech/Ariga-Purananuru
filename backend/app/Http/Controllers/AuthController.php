@@ -23,6 +23,7 @@ class AuthController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'login' => 'required|string|max:255', // email or username
+            'username' => 'nullable|string|max:50',
             'password' => 'required|string|min:6|confirmed',
             'role' => 'nullable|string|in:admin,staff,student',
             'tenant_code' => 'nullable|string|exists:tenants,tenant_code',
@@ -48,8 +49,9 @@ class AuthController extends Controller
         if ($actor && $actor->role !== 'super_admin' && $actor->tenant_id) {
             // Staff and admins create users in their own tenant only.
             $tenant = Tenant::find($actor->tenant_id);
-        } elseif (!empty($validated['tenant_code'])) {
-            $tenant = Tenant::where('tenant_code', $validated['tenant_code'])->first();
+        } elseif ($actor?->role === 'super_admin' && !empty($validated['tenant_code'])) {
+            // Public sign-up never joins a school: that would unlock its courses for free.
+            $tenant = Tenant::where('tenant_code', $validated['tenant_code'])->where('is_active', true)->first();
         } else {
             $tenant = Tenant::where('tenant_code', 'PUBLIC')->first();
         }
@@ -75,23 +77,25 @@ class AuthController extends Controller
         }
 
         $isEmail = filter_var($validated['login'], FILTER_VALIDATE_EMAIL);
+        if (!$isEmail && mb_strlen($validated['login']) > 50) {
+            throw ValidationException::withMessages(['login' => ['The username may not be longer than 50 characters.']]);
+        }
         $email = $isEmail ? $validated['login'] : null;
         $username = $request->input('username');
         if (empty($username)) {
-            $username = $isEmail ? explode('@', $validated['login'])[0] : $validated['login'];
+            $username = $isEmail ? substr(explode('@', $validated['login'])[0], 0, 40) : $validated['login'];
             $base = $username;
             $counter = 1;
-            while (User::where('username', $username)->exists()) {
+            // An email's local part may be taken; a typed username must be free as it is.
+            while ($isEmail && User::where('username', $username)->exists()) {
                 $username = $base . $counter++;
             }
         }
 
         // Double check uniqueness
-        $existsQuery = User::query();
+        $existsQuery = User::where('username', $username);
         if ($isEmail) {
-            $existsQuery->where('email', $email);
-        } else {
-            $existsQuery->where('username', $username);
+            $existsQuery->orWhere('email', $email);
         }
 
         if ($existsQuery->exists()) {
@@ -131,36 +135,19 @@ class AuthController extends Controller
             'tenant_code' => 'nullable|string',
         ]);
 
-        $isEmail = filter_var($validated['login'], FILTER_VALIDATE_EMAIL);
-        $field = $isEmail ? 'email' : 'username';
+        $user = User::findByLogin($validated['login']);
 
-        // Find user globally by email or username
-        $user = User::where($field, $validated['login'])->first();
-
-        if (!$user) {
+        // Same message and same work whether or not the account exists.
+        $passwordOk = Hash::check($validated['password'], $user->password ?? self::dummyHash());
+        if (!$user || !$passwordOk) {
             throw ValidationException::withMessages([
-                'login' => ['Username/Email not found.'],
+                'login' => ['Incorrect username/email or password.'],
             ]);
         }
 
-        // If user is tenant-scoped, check if tenant is active
-        if ($user->tenant_id) {
-            $tenant = Tenant::find($user->tenant_id);
-            if (!$tenant || !$tenant->is_active) {
-                throw ValidationException::withMessages([
-                    'login' => ['Specified school/tenant is invalid or inactive.'],
-                ]);
-            }
-        }
-
-        // Removed legacy check that required staff (formerly property_manager) 
-        // to have a matching property_code. Staff can now be generic academy users.
-
-
-        // Verify password
-        if (!Hash::check($validated['password'], $user->password)) {
+        if ($user->tenant_id && !$user->tenant?->is_active) {
             throw ValidationException::withMessages([
-                'password' => ['Incorrect password.'],
+                'login' => ['Specified school/tenant is invalid or inactive.'],
             ]);
         }
 
@@ -172,6 +159,14 @@ class AuthController extends Controller
             'token_type' => 'Bearer',
             'tenant_code' => $user->tenant ? $user->tenant->tenant_code : null,
         ]);
+    }
+
+    /** A throwaway hash, so a login for an unknown account takes as long as a real one. */
+    private static function dummyHash(): string
+    {
+        static $hash;
+
+        return $hash ??= Hash::make('unused');
     }
 
     /**
@@ -251,7 +246,7 @@ class AuthController extends Controller
         while (($row = fgetcsv($fileHandle)) !== false) {
             $rowNumber++;
 
-            if (empty($row) || count($row) < 1 || empty(trim($row[$nameIdx]))) {
+            if (empty($row) || count($row) < 1 || empty(trim($row[$nameIdx] ?? ''))) {
                 continue;
             }
 
@@ -259,7 +254,7 @@ class AuthController extends Controller
 
             // Read or generate username
             $username = null;
-            if ($usernameIdx !== false && !empty(trim($row[$usernameIdx]))) {
+            if ($usernameIdx !== false && !empty(trim($row[$usernameIdx] ?? ''))) {
                 $username = trim($row[$usernameIdx]);
             } else {
                 $counter = User::where('tenant_id', $activeTenant->id)->count() + count($importedUsers) + 1;
@@ -268,7 +263,7 @@ class AuthController extends Controller
 
             // Read or generate password
             $rawPassword = null;
-            if ($passwordIdx !== false && !empty(trim($row[$passwordIdx]))) {
+            if ($passwordIdx !== false && !empty(trim($row[$passwordIdx] ?? ''))) {
                 $rawPassword = trim($row[$passwordIdx]);
             } else {
                 $rawPassword = bin2hex(random_bytes(3)); // 6 random characters
@@ -277,6 +272,11 @@ class AuthController extends Controller
             // Enforce max_users check (Option A: tenant-wide limit)
             if ($maxAllowedUsers > 0 && ($currentUserCount + count($importedUsers)) >= $maxAllowedUsers) {
                 $errors[] = "Row {$rowNumber}: Cannot import student. Registration limit of {$maxAllowedUsers} users has been reached.";
+                continue;
+            }
+
+            if (mb_strlen($username) > 50 || mb_strlen($name) > 255) {
+                $errors[] = "Row {$rowNumber}: Name or username is too long.";
                 continue;
             }
 
@@ -340,7 +340,7 @@ class AuthController extends Controller
             }
         }
 
-        return response()->json($query->orderBy('name', 'asc')->get());
+        return response()->json($query->orderBy('name', 'asc')->get()->makeHidden('avatar'));
     }
 
     /**
@@ -376,7 +376,7 @@ class AuthController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'username' => 'required|string|max:255|unique:users,username,' . $user->id,
+            'username' => 'required|string|max:50|unique:users,username,' . $user->id,
             'password' => 'nullable|string|min:6',
             'dob' => 'nullable|date',
         ]);
@@ -390,6 +390,13 @@ class AuthController extends Controller
         }
 
         $user->save();
+
+        if (!empty($validated['password'])) {
+            // A new password signs the user out everywhere, except the device making the change.
+            $user->tokens()
+                ->when($actor->id === $user->id, fn ($q) => $q->whereKeyNot($actor->currentAccessToken()->getKey()))
+                ->delete();
+        }
 
         return response()->json(['message' => 'User updated successfully', 'user' => $user]);
     }
@@ -410,37 +417,21 @@ class AuthController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'nullable|email|unique:users,email,' . $user->id,
-            'avatar' => 'nullable|string',
+            // A bundled image path or an uploaded photo (2 MB as base64).
+            'avatar' => ['nullable', 'string', 'max:2900000', 'regex:#^(assets/|https://|data:image/(png|jpe?g|gif|webp);base64,)#'],
         ]);
 
-        try {
-            $updateData = [
-                'name' => $validated['name'],
-                'email' => $email,
-            ];
-
-            if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'avatar')) {
-                $updateData['avatar'] = $validated['avatar'] ?? null;
-            }
-
-            $user->update($updateData);
-
-            return response()->json([
-                'message' => 'Profile updated successfully',
-                'user' => $user->fresh()
-            ]);
-        } catch (\Throwable $e) {
-            $user->name = $validated['name'];
-            if ($email !== null) {
-                $user->email = $email;
-            }
-            $user->save();
-
-            return response()->json([
-                'message' => 'Profile updated successfully',
-                'user' => $user
-            ]);
+        $updateData = ['name' => $validated['name'], 'email' => $email];
+        // Clients that do not edit the photo leave it out.
+        if ($request->has('avatar')) {
+            $updateData['avatar'] = $validated['avatar'] ?? null;
         }
+        $user->update($updateData);
+
+        return response()->json([
+            'message' => 'Profile updated successfully',
+            'user' => $user->fresh()
+        ]);
     }
 
     /**
@@ -461,32 +452,11 @@ class AuthController extends Controller
             return response()->json(['message' => 'You are not allowed to delete this user.'], 403);
         }
 
-        try {
-            \Illuminate\Support\Facades\DB::beginTransaction();
+        // Progress, purchases and tickets go with the user through their foreign keys.
+        $user->tokens()->delete();
+        $user->delete();
 
-            if (\Illuminate\Support\Facades\Schema::hasTable('user_purchases')) {
-                \Illuminate\Support\Facades\DB::table('user_purchases')->where('user_id', $user->id)->delete();
-            }
-            if (\Illuminate\Support\Facades\Schema::hasTable('student_progress')) {
-                \Illuminate\Support\Facades\DB::table('student_progress')->where('user_id', $user->id)->delete();
-            }
-            if (\Illuminate\Support\Facades\Schema::hasTable('user_streaks')) {
-                \Illuminate\Support\Facades\DB::table('user_streaks')->where('user_id', $user->id)->delete();
-            }
-            if (\Illuminate\Support\Facades\Schema::hasTable('support_tickets')) {
-                \Illuminate\Support\Facades\DB::table('support_tickets')->where('user_id', $user->id)->delete();
-            }
-
-            $user->tokens()->delete();
-            $user->delete();
-
-            \Illuminate\Support\Facades\DB::commit();
-
-            return response()->json(['message' => 'User deleted successfully']);
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\DB::rollBack();
-            return response()->json(['message' => 'Failed to delete user: ' . $e->getMessage()], 500);
-        }
+        return response()->json(['message' => 'User deleted successfully']);
     }
 
     public function destroyUser(Request $request, $id)

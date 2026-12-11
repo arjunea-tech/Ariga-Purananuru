@@ -48,6 +48,7 @@
     "bootstrap": "^5.3.8",
     "bootstrap-icons": "^1.13.1",
     "canvas-confetti": "^1.9.4",
+    "dompurify": "^3.5.1",
     "gsap": "^3.15.0",
     "howler": "^2.2.4",
     "ionicons": "^8.0.13",

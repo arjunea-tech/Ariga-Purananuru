@@ -26,7 +26,7 @@ class TenantController extends Controller
             'address' => 'nullable|string',
             'is_active' => 'boolean',
             'logo_path' => 'nullable|string',
-            'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048', // 2MB max
+            'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048', // 2MB max
             'primary_color' => 'nullable|string|max:10',
             'secondary_color' => 'nullable|string|max:10',
         ]);
@@ -42,8 +42,11 @@ class TenantController extends Controller
         return Tenant::create($validated);
     }
 
-    public function show(Tenant $tenant)
+    public function show(Request $request, Tenant $tenant)
     {
+        $user = $request->user();
+        abort_unless($user->role === 'super_admin' || (int) $user->tenant_id === (int) $tenant->id, 403);
+
         return $tenant;
     }
 
@@ -58,7 +61,7 @@ class TenantController extends Controller
             'address' => 'nullable|string',
             'is_active' => 'boolean',
             'logo_path' => 'nullable|string',
-            'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048', // 2MB max
+            'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048', // 2MB max
             'primary_color' => 'nullable|string|max:10',
             'secondary_color' => 'nullable|string|max:10',
         ]);
@@ -116,7 +119,7 @@ class TenantController extends Controller
             'primary_color' => 'nullable|string|max:10',
             'secondary_color' => 'nullable|string|max:10',
             'logo_path' => 'nullable|string',
-            'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,svg,webp|max:2048', // 2MB max
+            'logo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048', // 2MB max
         ]);
 
         if ($request->hasFile('logo')) {

@@ -53,6 +53,14 @@ class User extends Authenticatable
         ];
     }
 
+    /** Finds a user by what they type on the sign-in form: email or username. */
+    public static function findByLogin(string $login): ?self
+    {
+        $field = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+
+        return static::where($field, $login)->first();
+    }
+
     /**
      * Relationship with Tenant
      */

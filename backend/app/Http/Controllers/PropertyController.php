@@ -51,9 +51,12 @@ class PropertyController extends Controller
         return $property;
     }
 
-    public function index()
+    public function index(Request $request)
     {
-        $properties = Property::orderBy('created_at', 'desc')->get();
+        $user = $request->user();
+        $properties = Property::orderBy('created_at', 'desc')
+            ->when($user->role !== 'super_admin', fn ($q) => $q->where('tenant_id', $user->tenant_id))
+            ->get();
         foreach ($properties as $property) {
             $this->loadPropertyWithPackages($property);
         }
@@ -105,8 +108,11 @@ class PropertyController extends Controller
         return $this->loadPropertyWithPackages($property);
     }
 
-    public function show(Property $property)
+    public function show(Request $request, Property $property)
     {
+        $user = $request->user();
+        abort_unless($user->role === 'super_admin' || (int) $user->tenant_id === (int) $property->tenant_id, 403);
+
         return $this->loadPropertyWithPackages($property);
     }
 

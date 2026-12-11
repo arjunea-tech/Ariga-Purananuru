@@ -31,6 +31,7 @@ class ProfileScreen extends ConsumerWidget {
     (ProfileSheet.personalInfo, 'Personal Info', Icons.badge_outlined),
     (ProfileSheet.certificates, 'Certificates', Icons.workspace_premium_outlined),
     (ProfileSheet.stats, 'My Stats', Icons.trending_up),
+    (ProfileSheet.security, 'Password & Account', Icons.lock_outline),
     (ProfileSheet.help, 'Help & Support', Icons.help_outline),
   ];
 

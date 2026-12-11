@@ -5,8 +5,7 @@ const config: CapacitorConfig = {
   appName: 'தமிழ் யாப்பு',
   webDir: 'dist/language_app/browser',
   server: {
-    androidScheme: 'https',
-    cleartext: true
+    androidScheme: 'https'
   },
   plugins: {
     StatusBar: {

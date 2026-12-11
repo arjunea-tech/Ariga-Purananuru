@@ -287,7 +287,7 @@ export class KidsDashboard implements OnInit, OnDestroy {
                         if (cont.attachments && cont.attachments.length > 0) {
                           cont.attachments.forEach((att: any) => {
                             const isPdf = (att.file_extension || '').toLowerCase() === 'pdf';
-                            const downloadUrl = `${environment.apiUrl}/attachments/${att.id}/download` + (isPdf ? '?disposition=inline' : '?disposition=attachment');
+                            const downloadUrl = att.download_url + (isPdf ? '&disposition=inline' : '');
                             list.push({
                               courseName: struct.name || 'பாடநெறி',
                               chapterName: chap.name || 'அத்தியாயம்',

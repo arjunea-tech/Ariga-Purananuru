@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/config/env.dart';
 import '../../../core/network/api.dart';
 import '../../../core/utils/json.dart';
 
@@ -107,10 +106,10 @@ class LearningRepository {
   Future<Map<String, dynamic>> submitAssessment(Object id, Map<String, dynamic> body) async =>
       asMap(await _api.post('/assessments/$id/submit', data: body));
 
-  /// Download link for an uploaded attachment; PDFs open inline.
+  /// Signed download link for an uploaded attachment; PDFs open inline.
   static String attachmentUrl(Map<String, dynamic> att) {
     final isPdf = str(att['file_extension']).toLowerCase() == 'pdf';
-    return '${Env.apiBaseUrl}/attachments/${att['id']}/download?disposition=${isPdf ? 'inline' : 'attachment'}';
+    return '${str(att['download_url'])}${isPdf ? '&disposition=inline' : ''}';
   }
 
   /// Replaces `activity_reference` blocks in each content's EditorJS JSON with

@@ -185,10 +185,6 @@ export class StudentProgressComponent implements OnInit {
       
       if (typeof data.questions_answered === 'number') {
         this.questionsAnswered.set(data.questions_answered);
-      } else if (typeof data.total_attempts === 'number') {
-        this.questionsAnswered.set(data.total_attempts > 0 ? data.total_attempts * 5 : 0);
-      } else if (typeof data.passed_attempts === 'number') {
-        this.questionsAnswered.set(data.passed_attempts > 0 ? data.passed_attempts * 5 : 0);
       }
 
       if (typeof data.correct_answers === 'number') {

@@ -11,6 +11,8 @@ class UserAssessmentAttempt extends Model
         'user_id',
         'assessment_id',
         'score',
+        'total_questions',
+        'correct_answers',
         'passed',
         'attempted_at',
     ];

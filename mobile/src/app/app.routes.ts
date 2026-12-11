@@ -93,7 +93,7 @@ export const routes: Routes = [
   {
     path: 'properties',
     component: Property,
-    canActivate: [roleGuard(['super_admin', 'admin'])]
+    canActivate: [roleGuard(['super_admin'])]
   },
 
   /*
@@ -112,7 +112,7 @@ export const routes: Routes = [
   {
     path: 'courses',
     component: Course,
-    canActivate: [roleGuard(['super_admin', 'admin', 'staff'])]
+    canActivate: [roleGuard(['super_admin'])]
   },
   {
     path: 'users',
@@ -127,37 +127,37 @@ export const routes: Routes = [
   {
     path: 'levels',
     component: Level,
-    canActivate: [roleGuard(['super_admin', 'admin', 'staff'])]
+    canActivate: [roleGuard(['super_admin'])]
   },
   {
     path: 'course-package-levels',
     component: CoursePackageLevel,
-    canActivate: [roleGuard(['super_admin', 'admin', 'staff'])]
+    canActivate: [roleGuard(['super_admin'])]
   },
   {
     path: 'chapters',
     component: Chapter,
-    canActivate: [roleGuard(['super_admin', 'admin', 'staff'])]
+    canActivate: [roleGuard(['super_admin'])]
   },
   {
     path: 'contents',
     component: Content,
-    canActivate: [roleGuard(['super_admin', 'admin', 'staff'])]
+    canActivate: [roleGuard(['super_admin'])]
   },
   {
     path: 'assessments',
     component: Assessment,
-    canActivate: [roleGuard(['super_admin', 'admin', 'staff'])]
+    canActivate: [roleGuard(['super_admin'])]
   },
   {
     path: 'learning-modes',
     component: LearningMode,
-    canActivate: [roleGuard(['super_admin', 'admin', 'staff'])]
+    canActivate: [roleGuard(['super_admin'])]
   },
   {
     path: 'activity-builder',
     component: ActivityBuilder,
-    canActivate: [roleGuard(['super_admin', 'admin', 'staff'])]
+    canActivate: [roleGuard(['super_admin'])]
   },
 
   /*
