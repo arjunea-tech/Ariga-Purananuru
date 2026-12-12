@@ -73,6 +73,14 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Who changed what, see AdminAuditLog. Kept for a year, whatever LOG_LEVEL is.
+        'audit' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/audit.log'),
+            'level' => 'info',
+            'days' => 365,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

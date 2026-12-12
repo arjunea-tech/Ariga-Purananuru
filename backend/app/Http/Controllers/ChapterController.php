@@ -52,7 +52,16 @@ class ChapterController extends Controller
     {
         abort_unless($this->access->canViewChapter($request->user(), $chapter->id), 403, 'You do not have access to this chapter.');
 
-        return response()->json($chapter->load(['contents.attachments', 'assessments', 'activities']));
+        // Students never see drafts.
+        $draftsToo = $this->access->seesEverything($request->user());
+        $chapter->load([
+            'contents' => fn ($q) => $q->when(!$draftsToo, fn ($q) => $q->where('contents.is_active', true)),
+            'contents.attachments' => fn ($q) => $q->when(!$draftsToo, fn ($q) => $q->where('content_attachments.is_deleted', false)),
+            'assessments' => fn ($q) => $q->when(!$draftsToo, fn ($q) => $q->where('assessments.is_active', true)),
+            'activities',
+        ]);
+
+        return response()->json($chapter);
     }
 
     public function update(Request $request, Chapter $chapter)

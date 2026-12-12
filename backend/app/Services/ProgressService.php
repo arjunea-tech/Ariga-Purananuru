@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\LearningMode;
 use App\Models\User;
+use App\Models\UserCourseProgress;
+use Illuminate\Support\Facades\DB;
 
 class ProgressService
 {
@@ -38,8 +40,46 @@ class ProgressService
     }
 
     /** The apps treat any mode whose code contains "free" or "open" as free-style. */
-    public function isFreeStyle(?User $user): bool
+    public function isFreeStyle(?User $user, int $courseId): bool
     {
-        return preg_match('/free|open/i', $this->learningMode($user)) === 1;
+        return preg_match('/free|open/i', $this->learningMode($user, $courseId)) === 1;
+    }
+
+    /**
+     * Whether the student has reached this chapter: in at least one of their
+     * courses it comes first in its level, follows a finished chapter, or the
+     * course is free-style.
+     */
+    public function reachedChapter(User $user, int $chapterId): bool
+    {
+        if ($this->access->seesEverything($user)) {
+            return true;
+        }
+
+        $places = DB::table('course_package_levels')
+            ->join('level_chapter', 'course_package_levels.level_id', '=', 'level_chapter.level_id')
+            ->whereIn('course_package_levels.course_id', $this->access->courseIds($user))
+            ->where('level_chapter.chapter_id', $chapterId)
+            ->distinct()
+            ->get(['course_package_levels.course_id', 'level_chapter.level_id', 'level_chapter.sort_order']);
+
+        foreach ($places as $place) {
+            if ($this->isFreeStyle($user, $place->course_id)) {
+                return true;
+            }
+
+            $level = fn () => DB::table('level_chapter')->where('level_id', $place->level_id);
+            $previousOrder = $level()->where('sort_order', '<', $place->sort_order)->max('sort_order');
+            if ($previousOrder === null) {
+                return true;
+            }
+
+            $previous = $level()->where('sort_order', $previousOrder)->pluck('chapter_id');
+            if (UserCourseProgress::where('user_id', $user->id)->whereIn('chapter_id', $previous)->where('status', 'completed')->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

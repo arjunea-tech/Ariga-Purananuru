@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Chapter;
 use App\Models\Course;
 use App\Models\User;
 use App\Services\CourseAccess;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
+    private const ACTIVITY_XP = 10;
+
     private const MODULE_COLORS = ['#22c55e', '#00B894', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#06b6d4'];
 
     public function __construct(private CourseAccess $access)
@@ -31,7 +34,11 @@ class DashboardController extends Controller
         $courseIds = $courses->pluck('id')->all();
         $chaptersByCourse = $this->chaptersByCourse($courseIds);
 
-        $progress = DB::table('user_course_progress')->where('user_id', $user->id)->get();
+        // Practice rows pile up with every game played and are not shown here.
+        $progress = DB::table('user_course_progress')
+            ->where('user_id', $user->id)
+            ->whereIn('status', ['completed', 'activity_completed'])
+            ->get();
         $completed = $progress->where('status', 'completed')->whereNotNull('chapter_id');
         $completedIds = $completed->pluck('chapter_id')->unique()->values();
         // Lesson questions only: practice rows do not count.
@@ -341,6 +348,18 @@ class DashboardController extends Controller
             $courseId = null;
         }
 
+        // One answer at a time per student: a double tap would otherwise pass
+        // the checks below twice and pay twice.
+        return DB::transaction(function () use ($user, $validated, $chapterId, $activityId, $courseId) {
+            User::whereKey($user->id)->lockForUpdate()->first();
+            $user->refresh();
+
+            return $this->saveActivity($user, $validated, $chapterId, $activityId, $courseId);
+        });
+    }
+
+    private function saveActivity(User $user, array $validated, ?int $chapterId, ?string $activityId, ?int $courseId)
+    {
         $fraction = $validated['score'] / $validated['total'];
         $row = [
             'user_id'     => $user->id,
@@ -353,7 +372,8 @@ class DashboardController extends Controller
         ];
         $xpEarned = 0;
 
-        if (($validated['mode'] ?? 'lesson') === 'practice') {
+        // The games hub plays outside any chapter, so it counts as practice.
+        if (!$chapterId || ($validated['mode'] ?? 'lesson') === 'practice') {
             DB::table('user_course_progress')->insert($row + ['status' => 'practice_completed', 'created_at' => now()]);
         } else {
             // One official row per question, keeping the best score. XP is paid
@@ -365,14 +385,15 @@ class DashboardController extends Controller
                 ->where('activity_id', $activityId)
                 ->first();
 
-            $xp = fn (?float $share) => $share === null ? 0 : $this->activityXp($validated['activity_type'], $share, $validated['total']);
-            $xpEarned = max(0, $xp($fraction) - $xp($existing ? $existing->score / 100 : null));
-
-            if (!$existing) {
-                DB::table('user_course_progress')->insert($row + ['status' => 'activity_completed', 'created_at' => now()]);
-            } else {
+            if ($existing) {
                 $row['score'] = max($row['score'], $existing->score);
                 DB::table('user_course_progress')->where('id', $existing->id)->update($row);
+                $xpEarned = $this->activityXp($row['score']) - $this->activityXp($existing->score);
+            } elseif ($this->recordedActivities($user, $chapterId) < $this->activitiesInChapter($chapterId)) {
+                // The app makes up the activity ids, so a chapter never pays
+                // for more activities than it really has.
+                DB::table('user_course_progress')->insert($row + ['status' => 'activity_completed', 'created_at' => now()]);
+                $xpEarned = $this->activityXp($row['score']);
             }
         }
 
@@ -400,16 +421,30 @@ class DashboardController extends Controller
         ]);
     }
 
-    /** XP for getting this share (0 to 1) of an activity right. */
-    private function activityXp(string $type, float $share, int $total): int
+    private function activityXp(float $score): int
     {
-        return (int) round(match ($type) {
-            'mcq' => $share * $total * 50,
-            'match' => $share * $total * 25,
-            'flashcard' => 30,
-            'assessment' => $share * 200,
-            default => $share > 0 ? 10 : 0,
-        });
+        return (int) round($score / 100 * self::ACTIVITY_XP);
+    }
+
+    private function recordedActivities(User $user, int $chapterId): int
+    {
+        return DB::table('user_course_progress')
+            ->where('user_id', $user->id)
+            ->where('chapter_id', $chapterId)
+            ->where('status', 'activity_completed')
+            ->count();
+    }
+
+    /** A chapter's activities and quizzes, saved on their own or inside its lesson. */
+    private function activitiesInChapter(int $chapterId): int
+    {
+        $chapter = Chapter::findOrFail($chapterId);
+        $blocks = $chapter->contents()->pluck('contents.text_content')
+            ->flatMap(fn ($text) => json_decode((string) $text, true)['blocks'] ?? [])
+            ->whereIn('type', ['activity', 'assessment'])
+            ->count();
+
+        return $blocks + $chapter->activities()->count() + $chapter->assessments()->where('is_active', true)->count();
     }
 
     /**

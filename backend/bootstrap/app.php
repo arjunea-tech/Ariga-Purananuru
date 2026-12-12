@@ -15,6 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Only nginx on this machine is a proxy. Trusting everyone would let a
         // client fake its IP address and get around the login rate limit.
         $middleware->trustProxies(at: ['127.0.0.1', '::1']);
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        $middleware->append(\App\Http\Middleware\AdminAuditLog::class);
         $middleware->alias([
             'identify.tenant' => \App\Http\Middleware\IdentifyTenant::class,
             'role' => \App\Http\Middleware\CheckRole::class,

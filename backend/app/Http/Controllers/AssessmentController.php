@@ -9,12 +9,13 @@ use App\Models\User;
 use App\Models\UserAssessmentAttempt;
 use App\Models\UserCourseProgress;
 use App\Services\CourseAccess;
+use App\Services\ProgressService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AssessmentController extends Controller
 {
-    public function __construct(private CourseAccess $access)
+    public function __construct(private CourseAccess $access, private ProgressService $progress)
     {
     }
 
@@ -255,8 +256,8 @@ class AssessmentController extends Controller
             'attempted_at' => now(),
         ]);
 
-        // Passing a chapter's assessment completes the chapter
-        if ($passed && $assessment->chapter_id) {
+        // Passing a chapter's assessment completes the chapter, but never skips one.
+        if ($passed && $assessment->chapter_id && $this->progress->reachedChapter($user, $assessment->chapter_id)) {
             UserCourseProgress::updateOrCreate(
                 [
                     'user_id' => $user->id,

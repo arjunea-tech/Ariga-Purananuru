@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/audio/sfx.dart';
 import '../../core/config/env.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/utils/json.dart';
 import '../../shared/ui/bs.dart';
 import '../../shared/ui/common.dart';
@@ -180,7 +181,7 @@ class _LessonPlayerScreenState extends ConsumerState<LessonPlayerScreen> {
       'activity_type': 'activity',
       'mode': 'lesson',
       'course_id': widget.courseId,
-      'content_id': _chapterId,
+      'content_id': _step?.chapterId ?? _chapterId,
       'activity_id': _step?.activityId ?? '$_index',
       'score': correct ? 1 : 0,
       'total': 1,
@@ -264,15 +265,24 @@ class _LessonPlayerScreenState extends ConsumerState<LessonPlayerScreen> {
     final rootContext = Navigator.of(context, rootNavigator: true).context;
 
     Map<String, dynamic>? rewards;
+    String? error;
     final chapterId = _chapterId;
     final complete = chapterId == null
         ? Future<void>.value()
-        : _repo.completeChapter(chapterId).then((res) => rewards = asMap(res['rewards'])).catchError((_) => <String, dynamic>{});
+        : _repo.completeChapter(chapterId).then((res) => rewards = asMap(res['rewards'])).catchError((Object e) {
+            error = e is ApiException ? e.message : 'Your progress could not be saved.';
+            return <String, dynamic>{};
+          });
 
     await Future.wait([complete, Future<void>.delayed(const Duration(seconds: 2))]);
     ref.invalidate(dashboardProvider);
     if (!mounted) return;
     if (router.canPop()) router.pop();
+
+    final message = error;
+    if (message != null && rootContext.mounted) {
+      ScaffoldMessenger.maybeOf(rootContext)?.showSnackBar(SnackBar(content: Text(message)));
+    }
 
     final r = rewards;
     if (r != null && asInt(r['xp_earned']) > 0 && rootContext.mounted) {

@@ -44,6 +44,7 @@ class AuthController extends Controller
         if (!in_array($role, $creatableRoles, true)) {
             return response()->json(['message' => 'You are not allowed to create a user with this role.'], 403);
         }
+        $request->validate(['password' => User::passwordRules($role)]);
 
         $tenant = null;
         if ($actor && $actor->role !== 'super_admin' && $actor->tenant_id) {
@@ -114,7 +115,7 @@ class AuthController extends Controller
             'dob' => $request->input('dob'),
         ]);
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $token = $user->issueToken();
 
         return response()->json([
             'user' => $user,
@@ -151,7 +152,7 @@ class AuthController extends Controller
             ]);
         }
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $token = $user->issueToken();
 
         return response()->json([
             'user' => $user,
@@ -377,7 +378,7 @@ class AuthController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'username' => 'required|string|max:50|unique:users,username,' . $user->id,
-            'password' => 'nullable|string|min:6',
+            'password' => ['nullable', ...User::passwordRules($user->role)],
             'dob' => 'nullable|date',
         ]);
 

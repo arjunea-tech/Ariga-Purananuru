@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 /** Signing in, passwords and account deletion. */
@@ -143,6 +144,53 @@ class AccountTest extends TestCase
             $try('999999', "203.0.113.$i")->assertStatus(422);
         }
         $try('123456', '203.0.113.9')->assertStatus(422);
+    }
+
+    public function test_staff_have_shorter_sessions_and_stronger_passwords(): void
+    {
+        $student = $this->user();
+        $staff = $this->user('staff', 'staffa');
+        $signIn = fn (string $login) => $this->postJson('/api/login', ['login' => $login, 'password' => 'oldpass1'])->assertOk()->json('access_token');
+        [$studentToken, $staffToken] = [$signIn('stu'), $signIn('staffa')];
+
+        $change = fn (User $user, string $new) => $this->asUser($user)
+            ->putJson('/api/password', ['current_password' => 'oldpass1', 'password' => $new, 'password_confirmation' => $new]);
+        $change($staff, 'simple')->assertStatus(422);
+        $change($student, 'simple')->assertOk();
+
+        // Changing it signed the student's other devices out.
+        $studentToken = $student->createToken('t')->plainTextToken;
+        $this->assertTrue($this->tokenWorks($staffToken));
+        $this->travel(13)->hours();
+        $this->assertFalse($this->tokenWorks($staffToken));
+        $this->assertTrue($this->tokenWorks($studentToken));
+    }
+
+    public function test_changes_by_staff_are_logged_without_passwords(): void
+    {
+        $logged = [];
+        Log::listen(function ($entry) use (&$logged) {
+            if ($entry->message === 'change') {
+                $logged[] = $entry->context;
+            }
+        });
+
+        foreach (['super_admin', 'admin', 'staff'] as $role) {
+            $target = $this->user('student', "target_$role");
+            $this->asUser($this->user($role, $role))
+                ->putJson("/api/users/{$target->id}", ['name' => 'S', 'username' => "target_$role", 'password' => 'newpass1'])->assertOk();
+        }
+        $this->asUser($target)->putJson('/api/profile', ['name' => 'me'])->assertOk(); // students are not logged
+        $this->asUser(User::firstWhere('username', 'staff'))->getJson('/api/users')->assertOk(); // neither is looking
+
+        $this->assertSame(['super_admin', 'admin', 'staff'], array_column($logged, 'role'));
+        $this->assertStringNotContainsString('newpass1', json_encode($logged));
+    }
+
+    public function test_replies_carry_security_headers(): void
+    {
+        $this->getJson('/api/courses')->assertHeader('X-Frame-Options', 'SAMEORIGIN')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->getJson('https://localhost/api/courses')->assertHeader('Strict-Transport-Security');
     }
 
     public function test_profile_photos_are_checked(): void

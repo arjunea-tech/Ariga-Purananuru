@@ -77,7 +77,11 @@ class LearningProgressController extends Controller
             ->pluck('chapter_id');
 
         $hasAccess = $this->access->canViewLevel($user, $levelId);
-        $freeStyle = $this->progress->isFreeStyle($user);
+        $freeStyle = DB::table('course_package_levels')
+            ->where('level_id', $levelId)
+            ->whereIn('course_id', $this->access->courseIds($user))
+            ->pluck('course_id')
+            ->contains(fn ($courseId) => $this->progress->isFreeStyle($user, $courseId));
         $previousCompleted = true;
         $data = [];
 
@@ -117,6 +121,8 @@ class LearningProgressController extends Controller
         $user = $request->user();
         $chapter = Chapter::findOrFail($chapterId);
         abort_unless($this->access->canViewChapter($user, $chapter->id), 403, 'You do not have access to this chapter.');
+
+        abort_unless($this->progress->reachedChapter($user, $chapter->id), 403, 'Complete the previous chapter first.');
 
         $progress = UserCourseProgress::firstOrCreate(
             ['user_id' => $user->id, 'chapter_id' => $chapter->id, 'status' => 'completed'],

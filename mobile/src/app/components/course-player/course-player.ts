@@ -9,6 +9,8 @@ export interface LessonStep {
   type: 'intro' | 'video' | 'pdf' | 'reading' | 'activity' | 'assessment' | 'practice' | 'remediation';
   title: string;
   activity_id?: string;
+  /** The chapter a game came from, as game mode mixes several. */
+  chapter_id?: number;
   data: any;
 }
 
@@ -380,7 +382,10 @@ export class CoursePlayer implements OnInit, OnDestroy {
           }, 800);
         }
       },
-      error: (err) => console.error('Failed to sync chapter completion', err)
+      error: (err) => {
+        this.completedChapterIds.update(ids => ids.filter(id => id !== chapterId));
+        alert(err.error?.message || 'Your progress could not be saved. Please check your internet connection.');
+      }
     });
   }
 
@@ -605,7 +610,7 @@ export class CoursePlayer implements OnInit, OnDestroy {
                 try {
                   const parsed = JSON.parse(content.text_content);
                   if (parsed.blocks) {
-                    parsed.blocks.forEach((block: any) => {
+                    parsed.blocks.forEach((block: any, blockIdx: number) => {
                       if (block.type === 'activity' && block.data && (block.data.type === gameType || !gameType || gameType === 'all')) {
                         let actName = (block.data.type || gameType).split('-').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
                         if (block.data.type === 'mcq') actName = 'Multiple Choice';
@@ -613,7 +618,8 @@ export class CoursePlayer implements OnInit, OnDestroy {
                         steps.push({
                           type: 'activity',
                           title: block.data.title || `${actName} - ${++actIndex}`,
-                          activity_id: `q_${actIndex}`,
+                          activity_id: `c${content.id}_${blockIdx}`,
+                          chapter_id: res.chapterInfo.id,
                           data: block
                         });
                       }
@@ -623,6 +629,21 @@ export class CoursePlayer implements OnInit, OnDestroy {
               }
             });
           }
+
+          // Activities saved on the chapter itself
+          (res?.chapterInfo?.activities || []).forEach((act: any) => {
+            if (act.type !== gameType && gameType && gameType !== 'all') return;
+            try {
+              const data = typeof act.data_json === 'string' ? JSON.parse(act.data_json) : act.data_json;
+              steps.push({
+                type: 'activity',
+                title: act.title || `${act.type} - ${++actIndex}`,
+                activity_id: `act_${act.id}`,
+                chapter_id: res!.chapterInfo.id,
+                data: { type: 'activity', data: { ...data, type: act.type, title: act.title } }
+              });
+            } catch (e) { }
+          });
         });
 
         // Question Shuffling & Pick 10 max
@@ -1147,7 +1168,7 @@ export class CoursePlayer implements OnInit, OnDestroy {
           activity_type: 'activity',
           mode: 'lesson',
           course_id: this.courseId() ?? null,
-          content_id: this.activeChapterId() ?? null,
+          content_id: this.currentStep()?.chapter_id ?? this.activeChapterId() ?? null,
           activity_id: this.currentStep()?.activity_id || this.currentStepIndex().toString(),
           score: event.isCorrect ? 1 : 0,
           total: 1,
@@ -1181,6 +1202,7 @@ export class CoursePlayer implements OnInit, OnDestroy {
           type: currentStep.type,
           title: currentStep.title + ' (Retry)',
           activity_id: currentStep.activity_id,
+          chapter_id: currentStep.chapter_id,
           data: currentStep.data ? {
             ...currentStep.data,
             data: currentStep.data.data ? { ...currentStep.data.data } : undefined

@@ -210,9 +210,17 @@ class StudentAccessTest extends TestCase
         $this->getJson("/api/users/{$other->id}/progress-stats")->assertOk();
     }
 
+    /** Gives the first chapter this many activities. */
+    private function addActivities(int $count): void
+    {
+        $block = ['type' => 'activity', 'data' => ['type' => 'mcq']];
+        $this->content->update(['text_content' => json_encode(['blocks' => array_fill(0, $count, $block)])]);
+    }
+
     public function test_xp_is_paid_once_and_never_for_made_up_scores(): void
     {
         $this->assignCourse();
+        $this->addActivities(1);
         $this->actAs($this->student);
         $record = fn (array $extra) => $this->postJson('/api/student/record-activity', $extra + [
             'content_id' => $this->chapter->id, 'course_id' => $this->course->id, 'activity_id' => 'q1', 'activity_type' => 'mcq', 'score' => 1, 'total' => 2]);
@@ -220,13 +228,108 @@ class StudentAccessTest extends TestCase
         $record(['score' => 1000000, 'total' => 1000000])->assertStatus(422);
         $record(['score' => 3, 'total' => 2])->assertStatus(422);
         $record(['content_id' => 99999])->assertStatus(422);
-        $record([])->assertOk()->assertJson(['xp_earned' => 50]);
+        $record([])->assertOk()->assertJson(['xp_earned' => 5]);
         $record([])->assertOk()->assertJson(['xp_earned' => 0]);
-        $record(['score' => 2])->assertOk()->assertJson(['xp_earned' => 50, 'total_xp' => 100]);
+        $record(['score' => 2])->assertOk()->assertJson(['xp_earned' => 5, 'total_xp' => 10]);
         $record(['score' => 0])->assertOk()->assertJson(['xp_earned' => 0]);
+        // Ids the student made up, in one go or in two steps.
+        $record(['activity_id' => 'fake', 'score' => 2])->assertOk()->assertJson(['xp_earned' => 0]);
+        $record(['activity_id' => 'fake2', 'score' => 0])->assertOk();
+        $record(['activity_id' => 'fake2', 'score' => 100, 'total' => 100])->assertOk()->assertJson(['xp_earned' => 0, 'total_xp' => 10]);
+        // The games hub has no chapter: it keeps the streak going without XP.
+        $record(['content_id' => null, 'mode' => 'lesson'])->assertOk()->assertJson(['xp_earned' => 0]);
         $record(['mode' => 'practice', 'score' => 2])->assertOk()->assertJson(['xp_earned' => 0]);
         $this->postJson('/api/student/record-activity', ['activity_type' => 'activity', 'score' => 1, 'total' => 1, 'mode' => 'practice'])->assertOk();
         $this->assertDatabaseHas('user_course_progress', ['status' => 'activity_completed', 'activity_id' => 'q1', 'score' => 100]);
+    }
+
+    public function test_activities_saved_on_the_chapter_pay_xp(): void
+    {
+        $this->assignCourse();
+        foreach ([1, 2] as $i) {
+            Activity::create(['chapter_id' => $this->chapter->id, 'title' => "Game $i", 'type' => 'mcq', 'data_json' => []]);
+        }
+        $this->actAs($this->student);
+        $play = fn (string $id) => $this->postJson('/api/student/record-activity', [
+            'content_id' => $this->chapter->id, 'activity_id' => $id, 'activity_type' => 'activity', 'mode' => 'lesson', 'score' => 1, 'total' => 1]);
+
+        $play('act_1')->assertOk()->assertJson(['xp_earned' => 10]);
+        $play('act_2')->assertOk()->assertJson(['xp_earned' => 10]);
+        $play('act_3')->assertOk()->assertJson(['xp_earned' => 0, 'total_xp' => 20]);
+    }
+
+    public function test_chapters_are_completed_in_order(): void
+    {
+        $complete = fn (Chapter $chapter) => $this->postJson("/api/chapters/{$chapter->id}/complete");
+        $this->assignCourse();
+        $this->actAs($this->student);
+
+        $complete($this->chapter2)->assertForbidden();
+        $complete($this->chapter)->assertOk();
+        $complete($this->chapter2)->assertOk();
+        // Repeating is harmless, and staff may try any chapter.
+        $complete($this->chapter2)->assertOk();
+        $this->actAs($this->user('super_admin', 'super'));
+        $complete($this->chapter2)->assertOk();
+    }
+
+    public function test_an_assessment_does_not_skip_a_chapter(): void
+    {
+        $this->assignCourse();
+        $exam = $this->exam(1);
+        $exam->update(['chapter_id' => $this->chapter2->id]);
+        $this->actAs($this->student);
+        $finished = fn () => DB::table('user_course_progress')->where('chapter_id', $this->chapter2->id)->where('status', 'completed')->exists();
+
+        $this->postJson("/api/assessments/{$exam->id}/submit", ['answers' => [$this->answer($exam, 0)]])->assertJson(['passed' => true]);
+        $this->assertFalse($finished());
+
+        $this->postJson("/api/chapters/{$this->chapter->id}/complete")->assertOk();
+        $this->postJson("/api/assessments/{$exam->id}/submit", ['answers' => [$this->answer($exam, 0)]])->assertJson(['passed' => true]);
+        $this->assertTrue($finished());
+    }
+
+    public function test_students_do_not_see_draft_lessons(): void
+    {
+        $this->assignCourse();
+        $draft = Content::create(['name' => 'draft', 'text_content' => 'DRAFT', 'is_active' => false]);
+        $draft->chapters()->attach($this->chapter->id);
+
+        $this->actAs($this->student);
+        $this->getJson("/api/chapters/{$this->chapter->id}")->assertOk()->assertSee('PAIDSECRET')->assertDontSee('DRAFT');
+        $this->actAs($this->user('super_admin', 'super'));
+        $this->getJson("/api/chapters/{$this->chapter->id}")->assertOk()->assertSee('DRAFT');
+    }
+
+    public function test_another_courses_order_does_not_block_a_chapter(): void
+    {
+        $this->assignCourse();
+        // An older level, in a course this school does not have, teaches it second.
+        $elsewhere = Course::create(['name' => 'Other', 'is_active' => true]);
+        DB::table('course_package_levels')->update(['course_id' => $elsewhere->id]);
+        $mine = Level::create(['name' => 'M', 'code' => 'M', 'is_active' => true]);
+        DB::table('course_package_levels')->insert(['course_id' => $this->course->id, 'package_id' => $this->package->id, 'level_id' => $mine->id, 'is_mandatory' => 1, 'is_active' => 1]);
+        $mine->chapters()->sync([$this->chapter2->id => ['sort_order' => 0]]);
+
+        $this->actAs($this->student);
+        $this->postJson("/api/chapters/{$this->chapter2->id}/complete")->assertOk();
+    }
+
+    public function test_free_style_is_decided_per_course(): void
+    {
+        $strict = LearningMode::create(['name' => 'S', 'code' => 'STRICT', 'is_active' => true]);
+        $free = LearningMode::create(['name' => 'F', 'code' => 'FREE_STYLE', 'is_active' => true]);
+        $this->assignCourse(['learning_mode_ids' => json_encode([$strict->id])]);
+        $freeCourse = Course::create(['name' => 'C2', 'is_active' => true]);
+        $level = Level::create(['name' => 'L2', 'code' => 'L2', 'is_active' => true]);
+        DB::table('course_package_levels')->insert(['course_id' => $freeCourse->id, 'package_id' => $this->package->id, 'level_id' => $level->id, 'is_mandatory' => 1, 'is_active' => 1]);
+        $chapters = array_map(fn ($n) => Chapter::create(['name' => "f$n", 'code' => "f$n", 'is_active' => true])->id, [0, 1]);
+        $level->chapters()->sync([$chapters[0] => ['sort_order' => 0], $chapters[1] => ['sort_order' => 1]]);
+        $this->assignCourse(['course_id' => $freeCourse->id, 'learning_mode_ids' => json_encode([$free->id])]);
+
+        $this->actAs($this->student);
+        $this->postJson("/api/chapters/{$chapters[1]}/complete")->assertOk();
+        $this->postJson("/api/chapters/{$this->chapter2->id}/complete")->assertForbidden();
     }
 
     public function test_the_dashboard_shows_only_real_numbers(): void
@@ -237,6 +340,7 @@ class StudentAccessTest extends TestCase
         $new->assertJson(['total_chapters' => 0, 'completion_percentage' => 0, 'questions_answered' => 0, 'streak_days' => 0]);
 
         $this->assignCourse();
+        $this->addActivities(1);
         $exam = $this->exam(2);
         $this->postJson("/api/assessments/{$exam->id}/submit", ['answers' => [$this->answer($exam, 0), $this->answer($exam, 1, false)]])->assertJson(['passed' => true]);
         $this->postJson('/api/student/record-activity', ['content_id' => $this->chapter->id, 'activity_id' => 'q1', 'activity_type' => 'mcq', 'score' => 1, 'total' => 1])->assertOk();

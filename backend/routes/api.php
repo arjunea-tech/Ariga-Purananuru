@@ -193,7 +193,7 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
     Route::get('packages/{packageId}/levels', [PackageController::class, 'getLevels']);
 
     // Assessment submission
-    Route::post('assessments/{assessmentId}/submit', [AssessmentController::class, 'submitAttempt']);
+    Route::post('assessments/{assessmentId}/submit', [AssessmentController::class, 'submitAttempt'])->middleware('throttle:20,1');
 
     // Student Dashboard stats
     Route::get('student/dashboard', [DashboardController::class, 'getStudentStats']);
@@ -203,7 +203,7 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
     Route::get('users/{userId}/courses/{courseId}/progress', [LearningProgressController::class, 'getUserProgress']);
     Route::get('users/{userId}/levels/{levelId}/access', [LearningProgressController::class, 'getLevelAccess']);
     Route::get('users/{userId}/levels/{levelId}/chapters/progress', [LearningProgressController::class, 'getChapterProgress']);
-    Route::post('chapters/{chapterId}/complete', [LearningProgressController::class, 'completeChapter']);
+    Route::post('chapters/{chapterId}/complete', [LearningProgressController::class, 'completeChapter'])->middleware('throttle:10,1');
     
     // Profile Settings & dynamic updates
     Route::put('/profile', [AuthController::class, 'updateProfile']);
@@ -214,7 +214,7 @@ Route::middleware(['auth:sanctum', 'identify.tenant'])->group(function () {
     Route::post('student/record-activity', [DashboardController::class, 'recordActivity'])->middleware('throttle:60,1');
 
     // Support Tickets
-    Route::post('support/tickets', [SupportTicketController::class, 'store']);
+    Route::post('support/tickets', [SupportTicketController::class, 'store'])->middleware('throttle:5,1');
     Route::get('support/my-tickets', [SupportTicketController::class, 'myTickets']);
 
     Route::middleware(['role:super_admin,admin,staff,tenant_admin'])->group(function () {

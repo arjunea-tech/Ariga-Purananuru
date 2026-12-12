@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Validation\Rules\Password;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -51,6 +52,22 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /** Signs the user in. Accounts that manage others have to sign in again every day. */
+    public function issueToken(): string
+    {
+        $expiresAt = $this->role === 'student' ? null : now()->addHours(12);
+
+        return $this->createToken('auth_token', ['*'], $expiresAt)->plainTextToken;
+    }
+
+    /** Validation rules for a new password; stricter for accounts that manage others. */
+    public static function passwordRules(string $role): array
+    {
+        return $role === 'student'
+            ? ['string', 'min:6']
+            : ['string', Password::min(8)->letters()->numbers()];
     }
 
     /** Finds a user by what they type on the sign-in form: email or username. */

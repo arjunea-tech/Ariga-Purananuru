@@ -20,7 +20,7 @@ class AccountController extends Controller
     {
         $validated = $request->validate([
             'current_password' => 'required|string',
-            'password' => 'required|string|min:6|confirmed',
+            'password' => ['required', 'confirmed', ...User::passwordRules($request->user()->role)],
         ]);
 
         $user = $request->user();
@@ -93,6 +93,8 @@ class AccountController extends Controller
             }
             throw ValidationException::withMessages(['code' => ['The code is wrong or has expired.']]);
         }
+
+        $request->validate(['password' => User::passwordRules($user->role)]);
 
         Cache::forget($this->cacheKey($user));
         $user->update(['password' => $validated['password']]);

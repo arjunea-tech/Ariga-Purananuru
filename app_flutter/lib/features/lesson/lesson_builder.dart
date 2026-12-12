@@ -5,11 +5,14 @@ enum StepType { intro, video, pdf, reading, practice, activity, assessment, reme
 
 /// One screen of the lesson player (`LessonStep` in `course-player.ts`).
 class LessonStep {
-  const LessonStep({required this.type, required this.title, this.activityId, this.pages = const [], this.block, this.text = ''});
+  const LessonStep({required this.type, required this.title, this.activityId, this.chapterId, this.pages = const [], this.block, this.text = ''});
 
   final StepType type;
   final String title;
   final String? activityId;
+
+  /// The chapter a game came from, as game mode mixes several.
+  final int? chapterId;
 
   /// Reading: pages, each a list of EditorJS blocks.
   final List<List<Map<String, dynamic>>> pages;
@@ -27,6 +30,7 @@ class LessonStep {
         type: type,
         title: '$title (Retry)',
         activityId: activityId,
+        chapterId: chapterId,
         pages: pages,
         block: block == null ? null : deepCopy(block) as Map<String, dynamic>,
         text: text,
@@ -205,19 +209,20 @@ List<LessonStep> generateLessonSequence(
 
 /// `loadGameModeSequence`: every activity of [gameType] across a level's chapters.
 List<LessonStep> gameModeSequence(List<ResolvedChapter> chapters, String gameType) {
-  var steps = <(Map<String, dynamic>, String)>[];
+  final steps = <(Map<String, dynamic>, String, String, int)>[];
   var actIndex = 0;
   for (final chapter in chapters) {
+    final chapterId = asInt(chapter.info['id']);
     for (final content in chapter.contents) {
       final parsed = tryDecode(str(content['text_content']));
       if (parsed is! Map) continue;
-      for (final block in asMapList(parsed['blocks'])) {
+      for (final (idx, block) in asMapList(parsed['blocks']).indexed) {
         final data = asMap(block['data']);
         final type = str(data['type']);
         if (block['type'] == 'activity' && data.isNotEmpty && (type == gameType || gameType.isEmpty || gameType == 'all')) {
           final name = _actName(type.isEmpty ? gameType : type);
           final title = str(data['title']);
-          steps.add((block, title.isNotEmpty ? title : '$name - ${++actIndex}'));
+          steps.add((block, title.isNotEmpty ? title : '$name - ${++actIndex}', 'c${str(content['id'])}_$idx', chapterId));
         }
       }
     }
@@ -227,16 +232,16 @@ List<LessonStep> gameModeSequence(List<ResolvedChapter> chapters, String gameTyp
       final data = {...asMap(act['data_json']), 'type': type, 'title': str(act['title'])};
       final name = _actName(type.isEmpty ? gameType : type);
       final title = str(act['title']);
-      steps.add(({'type': 'activity', 'data': data}, title.isNotEmpty ? title : '$name - ${++actIndex}'));
+      steps.add(({'type': 'activity', 'data': data}, title.isNotEmpty ? title : '$name - ${++actIndex}', 'act_${str(act['id'])}', chapterId));
     }
   }
 
-  final ids = {for (var i = 0; i < steps.length; i++) steps[i].$1: 'q_${i + 1}'};
   // As in the Ionic code, game mode reads `block.data.data.type` here, which is
   // normally empty, so its yappu de-duplication rarely applies.
   final prepared = _prepareActivities(steps.map((s) => s.$1).toList(), (b) => str(asMap(asMap(b['data'])['data'])['type']));
-  final titles = {for (final s in steps) s.$1: s.$2};
+  final byBlock = {for (final s in steps) s.$1: s};
   return [
-    for (final b in prepared) LessonStep(type: StepType.activity, title: titles[b]!, activityId: ids[b], block: b),
+    for (final b in prepared)
+      LessonStep(type: StepType.activity, title: byBlock[b]!.$2, activityId: byBlock[b]!.$3, chapterId: byBlock[b]!.$4, block: b),
   ];
 }

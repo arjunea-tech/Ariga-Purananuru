@@ -47,7 +47,7 @@ return [
     |
     */
 
-    'expiration' => (int) env('SANCTUM_EXPIRATION', 60 * 24 * 30), // 30 days
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 60 * 24 * 30), // 30 days; staff get 12 hours, see User::issueToken()
 
     /*
     |--------------------------------------------------------------------------
