@@ -11,6 +11,8 @@ export interface Activity {
   title: string;
   type: string;
   data_json: any;
+  chapter_id?: number | null;
+  chapter?: { id: number; name: string } | null;
   created_by?: number;
   created_at?: string;
   updated_at?: string;

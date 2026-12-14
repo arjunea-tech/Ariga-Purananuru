@@ -12,6 +12,35 @@
     </button>
   </div>
 
+  <div class="card border-0 shadow-sm rounded-4 mb-3 p-3">
+    <div class="row g-3 align-items-center">
+      <div class="col-md-5">
+        <div class="input-group">
+          <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
+          <input type="text" class="form-control border-start-0" placeholder="Search by title or type..."
+            [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)">
+        </div>
+      </div>
+      <div class="col-md-4">
+        <select class="form-select" [ngModel]="filterChapterId()" (ngModelChange)="filterChapterId.set($event)">
+          <option value="all">All Chapters</option>
+          <option value="unlinked">Unlinked (No Chapter)</option>
+          @for (ch of chapters(); track ch.id) {
+            <option [ngValue]="ch.id">{{ ch.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-3">
+        <select class="form-select" [ngModel]="filterType()" (ngModelChange)="filterType.set($event)">
+          <option value="all">All Types ({{ savedActivities().length }})</option>
+          @for (t of availableTypes(); track t) {
+            <option [value]="t">{{ t | uppercase }}</option>
+          }
+        </select>
+      </div>
+    </div>
+  </div>
+
   <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
     <div class="table-responsive">
       <table class="table table-hover align-middle mb-0">
@@ -20,11 +49,12 @@
             <th class="px-4 py-3">ID</th>
             <th class="py-3">Activity Title</th>
             <th class="py-3">Type</th>
+            <th class="py-3">Chapter</th>
             <th class="px-4 py-3 text-end">Actions</th>
           </tr>
         </thead>
         <tbody class="border-top-0">
-          @for (activity of savedActivities(); track activity.id) {
+          @for (activity of filteredActivities(); track activity.id) {
           <tr>
             <td class="px-4 py-3 text-muted">#{{ activity.id }}</td>
             <td class="py-3">
@@ -32,6 +62,13 @@
             </td>
             <td class="py-3">
               <span class="badge bg-secondary opacity-75 px-3 py-2 rounded-pill">{{ activity.type | uppercase }}</span>
+            </td>
+            <td class="py-3">
+              @if (activity.chapter?.name) {
+                <span class="badge bg-info bg-opacity-10 text-info px-3 py-2 rounded-pill">{{ activity.chapter?.name }}</span>
+              } @else {
+                <span class="text-muted small">—</span>
+              }
             </td>
             <td class="px-4 py-3 text-end">
               <div class="d-flex justify-content-end gap-2">
@@ -50,7 +87,7 @@
           </tr>
           } @empty {
           <tr>
-            <td colspan="4" class="text-center py-5 text-secondary fs-5 opacity-50">
+            <td colspan="5" class="text-center py-5 text-secondary fs-5 opacity-50">
               <i class="bi bi-grid-1x2 fs-1 d-block mb-2"></i>
               No activities found. Create one to get started.
             </td>
@@ -87,7 +124,7 @@
     <div class="card-body p-4 p-lg-5">
       <!-- Top Section: Metadata -->
       <div class="row g-4 mb-5">
-        <div class="col-md-8">
+        <div class="col-md-5">
           <label class="form-label fw-bold text-secondary small">Activity Title</label>
           <input type="text" class="form-control border-secondary form-control-lg" 
                  placeholder="e.g. Tamil Nouns MCQ" [(ngModel)]="activityTitle">
@@ -116,8 +153,23 @@
             <option value="yappu_seer_build">Yappu Seer: சீர் கட்டமைப்பு (Pattern Builder)</option>
             <option value="yappu_seer_match">Yappu Seer: ஜோடி பொருத்து (Match Pairs)</option>
             <option value="yappu_seer_basket">சீர் கூடை (Seer Sorting Basket)</option>
+            <option value="word_builder">Word Builder</option>
+            <option value="yappu_flashcard">Yappu Flashcard (30s Speed Race)</option>
+            <option value="alahidu_true_false">அலகிடுதல்: சரியா தவறா</option>
+            <option value="alahidu_fill_table">அலகிடுதல்: அட்டவணையை நிரப்புக</option>
+            <option value="alahidu_spot_error">அலகிடுதல்: பிழையைக் கண்டுபிடி</option>
+            <option value="alahidu_fix_thalai">அலகிடுதல்: தளை தட்டாமல் சீரமைக்க</option>
             <hr>
             <option value="custom">Custom Canvas Builder</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label fw-bold text-secondary small">Link to Chapter</label>
+          <select class="form-select border-secondary form-select-lg" [(ngModel)]="activityChapterId">
+            <option [ngValue]="null">— None —</option>
+            @for (ch of chapters(); track ch.id) {
+              <option [ngValue]="ch.id">{{ ch.name }}</option>
+            }
           </select>
         </div>
       </div>

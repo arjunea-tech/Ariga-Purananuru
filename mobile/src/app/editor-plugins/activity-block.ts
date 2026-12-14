@@ -40,6 +40,9 @@ export class ActivityBlock {
   private api: any;
   private readOnly: boolean = false;
   private container: HTMLDivElement | null = null;
+  // The block as stored, and whether the admin changed it in the editor.
+  private rawData: any;
+  private edited = false;
 
   static get toolbox() {
     return {
@@ -49,6 +52,7 @@ export class ActivityBlock {
   }
 
   constructor({ data, api, readOnly }: any) {
+    this.rawData = data || {};
     let type = data?.type || 'mcq';
     if (type === 'cloud_match') {
       type = 'match';
@@ -590,6 +594,7 @@ export class ActivityBlock {
       }
 
       this.data = tempData;
+      this.edited = true;
       this.updatePreview();
       closeModal();
     });
@@ -608,7 +613,19 @@ export class ActivityBlock {
     explanationTextarea.addEventListener('input', (e: any) => { data.explanation = e.target.value; });
   }
 
-  save(blockContent: HTMLElement): any {
+  save(_blockContent?: HTMLElement): any {
+    // Editor.js saves every block in a lesson, not just the one being edited, so
+    // an unopened block must come back exactly as it was stored.
+    if (!this.edited && Object.keys(this.rawData).some(k => k !== 'type')) {
+      return this.rawData;
+    }
+
+    // Keep stored fields the forms don't know about (title, seers, kurals, ...).
+    const base = this.rawData.type === this.data.type ? this.rawData : {};
+    return { ...base, ...this.buildSavedData() };
+  }
+
+  private buildSavedData(): any {
     const type = this.data.type;
     const savedData: any = {
       type,
@@ -627,6 +644,7 @@ export class ActivityBlock {
       savedData.imageUrl = this.data.imageUrl || '';
       savedData.audioUrl = this.data.audioUrl || '';
       savedData.additional_data = {
+        ...(this.rawData.additional_data || {}),
         imageUrl: this.data.imageUrl || ''
       };
     } else if (type === 'word_arrange') {

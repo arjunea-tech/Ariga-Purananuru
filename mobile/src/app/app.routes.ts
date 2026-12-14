@@ -28,6 +28,7 @@ import { GamesHubComponent } from './components/games-hub/games-hub';
 import { StudentProfileComponent } from './components/student-profile/student-profile';
 import { KidsDashboard } from './components/kids-dashboard/kids-dashboard';
 import { WelcomeScreen } from './components/welcome-screen/welcome-screen';
+import { WordBank } from './components/word-bank/word-bank';
 
 
 export const routes: Routes = [
@@ -79,6 +80,11 @@ export const routes: Routes = [
   {
     path: 'packages',
     component: Package,
+    canActivate: [roleGuard(['super_admin'])]
+  },
+  {
+    path: 'word-bank',
+    component: WordBank,
     canActivate: [roleGuard(['super_admin'])]
   },
   {
