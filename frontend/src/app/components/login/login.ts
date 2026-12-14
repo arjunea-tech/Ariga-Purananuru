@@ -56,6 +56,16 @@ export class LoginComponent implements OnInit {
       login: ['', [Validators.required, Validators.minLength(3)]], // Username or Email
       password: ['', [Validators.required, Validators.minLength(4)]],
     });
+
+    // The server puts "wrong username or password" on the username field. Typing
+    // in either field clears it, or Sign In would stay disabled after a wrong password.
+    this.loginForm.valueChanges.subscribe(() => {
+      for (const control of Object.values(this.loginForm.controls)) {
+        if (control.hasError('serverError')) {
+          control.updateValueAndValidity({ emitEvent: false });
+        }
+      }
+    });
   }
 
   fetchBranding(code: string): void {
