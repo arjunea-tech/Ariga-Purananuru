@@ -9,7 +9,7 @@ The website (landing page, store, admin and super admin) stays in `../mobile` an
 ## Run
 
 ```powershell
-cd app_flutter
+cd frontend
 flutter pub get
 
 # Against the local Laravel API (default for web/desktop)
