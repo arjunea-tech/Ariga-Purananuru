@@ -1,4 +1,3 @@
-import 'package:confetti/confetti.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -75,53 +74,6 @@ Future<void> openExternal(String url) async {
   final uri = Uri.tryParse(url);
   if (uri == null) return;
   await launchUrl(uri, mode: LaunchMode.externalApplication);
-}
-
-/// `canvas-confetti` stand-in: fires one burst over the whole screen.
-void fireConfetti(
-  BuildContext context, {
-  Alignment origin = const Alignment(0, 0.2),
-  List<Color> colors = const [Color(0xFF4F46E5), Color(0xFF10B981), Color(0xFFF59E0B), Color(0xFFEC4899)],
-  int particles = 40,
-  Duration duration = const Duration(milliseconds: 600),
-  double? direction,
-}) {
-  final overlay = Overlay.maybeOf(context, rootOverlay: true);
-  if (overlay == null) return;
-  final controller = ConfettiController(duration: duration);
-  late OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (_) => IgnorePointer(
-      child: Align(
-        alignment: origin,
-        child: ConfettiWidget(
-          confettiController: controller,
-          blastDirectionality: direction == null ? BlastDirectionality.explosive : BlastDirectionality.directional,
-          blastDirection: direction ?? 0,
-          numberOfParticles: particles,
-          emissionFrequency: 0.15,
-          maxBlastForce: 40,
-          minBlastForce: 12,
-          gravity: 0.25,
-          colors: colors,
-          shouldLoop: false,
-        ),
-      ),
-    ),
-  );
-  overlay.insert(entry);
-  controller.play();
-  Future.delayed(duration + const Duration(seconds: 4), () {
-    entry.remove();
-    controller.dispose();
-  });
-}
-
-/// Side cannons used when a lesson or streak finishes (two angled bursts).
-void fireSideConfetti(BuildContext context, {List<Color>? colors, Duration duration = const Duration(milliseconds: 2500)}) {
-  final c = colors ?? const [Color(0xFF4ADE80), Color(0xFFFCD34D), Color(0xFF3B82F6), Color(0xFFEC4899), Color(0xFF8B5CF6)];
-  fireConfetti(context, origin: const Alignment(-1, 0.6), colors: c, direction: -0.9, duration: duration, particles: 12);
-  fireConfetti(context, origin: const Alignment(1, 0.6), colors: c, direction: -2.2, duration: duration, particles: 12);
 }
 
 enum AlertKind { success, error, warning, info }

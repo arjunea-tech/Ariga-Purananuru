@@ -156,7 +156,6 @@ class _LessonPlayerScreenState extends ConsumerState<LessonPlayerScreen> {
 
     if (correct) {
       Sfx.success();
-      fireConfetti(context, origin: const Alignment(0, 0.6), colors: const [Color(0xFF4ADE80), Color(0xFFFCD34D), Color(0xFF3B82F6)], particles: 60);
     } else {
       Sfx.error();
       setState(() => _hearts = math.max(0, _hearts - 1));
@@ -189,10 +188,7 @@ class _LessonPlayerScreenState extends ConsumerState<LessonPlayerScreen> {
       if (!mounted) return;
       final xp = asInt(res['xp_earned']);
       if (xp > 0) _showXpFloat(xp);
-      if (truthy(res['streak_extended'])) {
-        Sfx.success();
-        fireSideConfetti(context, colors: const [Color(0xFFFF9900), Color(0xFFFF0000), Color(0xFFFFFF00)], duration: const Duration(seconds: 3));
-      }
+      if (truthy(res['streak_extended'])) Sfx.success();
     }).catchError((_) {});
   }
 
@@ -260,7 +256,6 @@ class _LessonPlayerScreenState extends ConsumerState<LessonPlayerScreen> {
 
   Future<void> _finish() async {
     Sfx.success();
-    fireSideConfetti(context);
     final router = GoRouter.of(context);
     final rootContext = Navigator.of(context, rootNavigator: true).context;
 

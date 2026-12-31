@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/env.dart';
 import '../../core/utils/json.dart';
 import '../../core/utils/study_time.dart';
 import '../../shared/ui/bs.dart';
@@ -250,17 +251,21 @@ class _ProgressBody extends StatelessWidget {
                       const SizedBox(height: 8),
                       const Text('No Courses Enrolled', style: TextStyle(fontWeight: FontWeight.w700, color: Bs.secondary, fontSize: 16)),
                       const SizedBox(height: 6),
-                      const Text(
-                        "You haven't bought any courses yet. Visit the store to unlock your learning journey!",
+                      Text(
+                        Env.enableStore
+                            ? "You haven't bought any courses yet. Visit the store to unlock your learning journey!"
+                            : 'No courses have been assigned to you yet. Courses will be added soon.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13, color: Bs.muted),
+                        style: const TextStyle(fontSize: 13, color: Bs.muted),
                       ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: () => context.go('/store'),
-                        style: FilledButton.styleFrom(backgroundColor: Bs.primary, shape: const StadiumBorder(), visualDensity: VisualDensity.compact),
-                        child: const Text('Browse Store'),
-                      ),
+                      if (Env.enableStore) ...[
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: () => context.go('/store'),
+                          style: FilledButton.styleFrom(backgroundColor: Bs.primary, shape: const StadiumBorder(), visualDensity: VisualDensity.compact),
+                          child: const Text('Browse Store'),
+                        ),
+                      ],
                     ],
                   ),
                 )

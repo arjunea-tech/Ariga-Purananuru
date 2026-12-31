@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/env.dart';
 import '../../core/utils/json.dart';
 import '../../shared/ui/bs.dart';
 import '../../shared/ui/common.dart';
@@ -161,10 +162,12 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
               iconColor: Bs.warning,
               iconBg: const Color(0xFFFEF3C7),
               title: 'விளையாட்டுகள் எதுவும் இல்லை',
-              message: 'உங்களுக்குப் பாடங்கள் எதுவும் ஒதுக்கப்படவில்லை என்பதால் பயிற்சிகள் தற்சமயம் கிடைக்கவில்லை. புதிய பாடங்களை வாங்க ஸ்டோருக்குச் செல்லவும்!',
-              buttonLabel: 'ஸ்டோருக்குச் செல்லவும்',
+              message: Env.enableStore
+                  ? 'உங்களுக்குப் பாடங்கள் எதுவும் ஒதுக்கப்படவில்லை என்பதால் பயிற்சிகள் தற்சமயம் கிடைக்கவில்லை. புதிய பாடங்களை வாங்க ஸ்டோருக்குச் செல்லவும்!'
+                  : 'உங்களுக்குப் பாடங்கள் எதுவும் ஒதுக்கப்படவில்லை என்பதால் பயிற்சிகள் தற்சமயம் கிடைக்கவில்லை. விரைவில் பாடங்கள் சேர்க்கப்படும்.',
+              buttonLabel: Env.enableStore ? 'ஸ்டோருக்குச் செல்லவும்' : 'புதுப்பிக்கவும்',
               gradient: const [Color(0xFFF59E0B), Color(0xFFD97706)],
-              onPressed: () => context.go('/store'),
+              onPressed: Env.enableStore ? () => context.go('/store') : () => _loadPage(1, append: false, initial: true),
             )
     else
       for (final c in _courses) ...[

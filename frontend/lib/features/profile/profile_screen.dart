@@ -320,14 +320,8 @@ class _AchievementChipState extends State<_AchievementChip> with SingleTickerPro
   }
 }
 
-/// The "achievement unlocked" showcase dialog, with confetti.
+/// The "achievement unlocked" showcase dialog.
 Future<void> showBadgeShowcase(BuildContext context, BadgeDetail badge) {
-  fireConfetti(
-    context,
-    origin: Alignment.center,
-    particles: 120,
-    colors: const [Color(0xFFF59E0B), Color(0xFF10B981), Color(0xFF6366F1), Color(0xFFEC4899), Color(0xFF3B82F6)],
-  );
   return showGeneralDialog(
     context: context,
     barrierDismissible: true,

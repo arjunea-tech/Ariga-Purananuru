@@ -94,19 +94,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
-  void _startNextLesson(Map<String, dynamic> course) {
-    fireConfetti(context, origin: const Alignment(0, 0.2));
-    Timer(const Duration(milliseconds: 600), () {
-      if (mounted) _openCourse(course);
-    });
-  }
+  void _startNextLesson(Map<String, dynamic> course) => _openCourse(course);
 
-  void _startQuickQuiz() {
-    fireConfetti(context, origin: const Alignment(0, 0.2));
-    Timer(const Duration(milliseconds: 400), () {
-      if (mounted) context.go('/practice');
-    });
-  }
+  void _startQuickQuiz() => context.go('/practice');
 
   @override
   Widget build(BuildContext context) {
